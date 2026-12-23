@@ -1,6 +1,6 @@
 # Minecraft Mod Translator v3
 
-마인크래프트 모드(`.jar`)를 AI로 한국어로 번역해 **리소스팩**으로 만들어 주는 프로그램입니다. 내 PC에서 실행하고 브라우저로 사용합니다. 모드 파일은 수정하지 않습니다.
+마인크래프트 모드(`.jar`)를 AI로 한국어로 번역해 **리소스팩**으로 만들어 주는 프로그램입니다. **Windows 프로그램**으로 설치해 쓰거나, **웹 버전**을 내 PC에서 켜고 브라우저로 쓸 수 있습니다. 모드 파일은 수정하지 않습니다.
 
 ![번역 결과를 검토하는 화면](docs/images/05-review.png)
 
@@ -23,7 +23,32 @@
 
 ## 설치와 실행
 
-[Node.js](https://nodejs.org/) 22 이상이 필요합니다.
+두 버전은 화면과 번역 기능이 같습니다. 방주와 용어집도 함께 쓰므로 나중에 바꿔 써도 됩니다.
+
+| | Windows 프로그램 | 웹 버전 |
+|---|---|---|
+| 추천 대상 | 처음 쓰는 분, 터미널이 낯선 분 | 개발자, macOS·Linux 사용자 |
+| 준비물 | 없음 (Windows 10 이상, 64비트) | Node.js 22 이상 |
+| 실행 | 아이콘 더블클릭 | 터미널에서 `npm start` 후 브라우저로 접속 |
+
+### Windows 프로그램
+
+![Windows 프로그램 화면](docs/images/desktop-app.png)
+
+[다운로드 페이지](https://github.com/lazylee-l2i/minecraft-Mod-Translator/releases/latest)에서 하나를 받아 실행합니다.
+
+- **`MC-Mod-Translator-Setup-3.0.0.exe`** (추천): 설치하면 바탕 화면에 아이콘이 생깁니다.
+- **`MC-Mod-Translator-Portable-3.0.0.exe`**: 설치 없이 바로 실행합니다. 켤 때마다 10초쯤 더 걸립니다.
+
+> 처음 실행할 때 **"Windows의 PC 보호"** 화면이 나올 수 있습니다. 개인이 만든 프로그램이라 유료 인증서로 서명하지 않았기 때문입니다. 이 저장소에서 받은 파일이 맞다면 **추가 정보 → 실행**을 누르세요.
+
+프로그램에서만 되는 것:
+- 리소스팩을 저장할 때 게임의 `resourcepacks` 폴더를 자동으로 찾아 엽니다.
+- 번역 중에 창을 닫으면 정말 끌지 먼저 물어봅니다.
+
+### 웹 버전
+
+[Node.js](https://nodejs.org/) 22 이상을 설치한 뒤 실행합니다.
 
 ```bash
 git clone https://github.com/lazylee-l2i/minecraft-Mod-Translator.git
@@ -93,6 +118,8 @@ Anthropic, OpenAI, OpenRouter, Google Gemini의 API 키를 화면에 입력합�
 
 ## 게임에 적용하기
 
+Windows 프로그램에서 `resourcepacks` 폴더에 바로 저장했다면 2번부터 하면 됩니다.
+
 1. 내려받은 `.zip`을 압축을 풀지 말고 `resourcepacks` 폴더에 넣습니다.
    - Windows: `%appdata%\.minecraft\resourcepacks`
    - macOS: `~/Library/Application Support/minecraft/resourcepacks`
@@ -120,10 +147,11 @@ CurseForge나 Modrinth 같은 실행기를 쓴다면 해당 모드팩 폴더 안
 
 | 증상 | 해결 |
 |---|---|
-| 도구가 "설치 안 됨"으로 나옴 | 새 터미널에서 `claude --version`처럼 실행되는지 확인하고, 서버를 껐다 켠 뒤 **설치 상태 다시 확인**을 누릅니다. |
+| 도구가 "설치 안 됨"으로 나옴 | 새 터미널에서 `claude --version`처럼 실행되는지 확인하고, 번역기를 껐다 켠 뒤 **설치 상태 다시 확인**을 누릅니다. |
 | 연결 테스트 실패 | 터미널에서 도구를 직접 실행해 로그인되어 있는지 확인합니다. API 키를 쓴다면 키와 남은 크레딧을 확인합니다. |
 | 번역이 중간에 멈추거나 실패가 많음 | 구독 한도에 닿았는지 확인합니다. 옵션의 **고급 설정**에서 배치 크기를 줄여 보세요. 로컬 모델에서 특히 효과가 있습니다. |
-| `4317` 포트를 이미 쓰고 있음 | 다른 포트로 실행합니다. PowerShell: `$env:PORT=4400; npm start` / macOS·Linux: `PORT=4400 npm start` |
+| "Windows의 PC 보호" 화면이 나옴 | **추가 정보 → 실행**을 누릅니다. [이유](#windows-프로그램) |
+| 웹 버전에서 `4317` 포트를 이미 쓰고 있음 | 다른 포트로 실행합니다. PowerShell: `$env:PORT=4400; npm start` / macOS·Linux: `PORT=4400 npm start` |
 | 게임에서 영어로 나옴 | 게임 언어가 한국어인지, 리소스팩이 켜져 있는지, 내보낼 때 고른 버전이 맞는지 확인합니다. 언어 파일을 쓰지 않고 코드에 직접 적힌 글자는 번역할 수 없습니다. |
 
 ## 데이터와 보안
@@ -131,16 +159,17 @@ CurseForge나 Modrinth 같은 실행기를 쓴다면 해당 모드팩 폴더 안
 - 방주, 용어집, 설정은 내 PC의 `~/.mc-translator/data.db`에 저장됩니다. 위치는 환경변수 `MCT_DATA_DIR`에 전체 경로를 넣어 바꿉니다.
 - API 키는 디스크에 저장하지 않습니다. 새로고침하면 다시 입력해야 합니다. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` 환경변수로도 넣을 수 있습니다.
 - 모드 파일은 내 PC에서 처리합니다. 번역할 문장은 고른 AI 서비스로 전송됩니다(Ollama 제외).
-- 서버는 내 PC에서만 접속할 수 있습니다. 로그인 기능이 없으니 인터넷에 공개하지 마세요.
+- 번역기는 내 PC에서만 접속할 수 있습니다. 웹 버전에는 로그인 기능이 없으니 인터넷에 공개하지 마세요.
 
 ## 알려진 한계
 
 - **JS 기반 스크립트(KubeJS 등)가 들어간 모드팩**은 아직 테스트를 마치지 못했습니다. 현재 테스트를 진행하고 있으며, 그 전까지는 일부 문장이 번역되지 않거나 예상과 다르게 동작할 수 있습니다.
+- 실행 프로그램은 Windows용만 있고, Windows 11에서 확인했습니다. 자동 업데이트는 없으니 새 버전은 다시 받아 설치하세요.
 - 만든 리소스팩의 형식은 검사했지만, 실제 게임에 넣어 보는 테스트는 아직 하지 못했습니다.
 - Codex CLI, Gemini CLI와 Anthropic, OpenRouter, Gemini API는 실제 서비스로 확인하지 못했습니다.
 - 26.x 버전의 팩 형식 번호는 [Minecraft Wiki](https://minecraft.wiki/w/Pack_format)의 표를 따랐습니다.
 - 기본 용어 120개는 사람의 검수를 거치지 않았습니다. 틀린 용어를 발견하면 이슈로 알려 주세요.
-- 서버를 끄면 진행 중이던 작업 목록은 사라집니다. 방주에 저장된 번역은 남습니다.
+- 번역기를 끄면 진행 중이던 작업 목록은 사라집니다. 방주에 저장된 번역은 남습니다.
 
 ## 개발자용 정보
 
@@ -148,6 +177,7 @@ CurseForge나 Modrinth 같은 실행기를 쓴다면 해당 모드팩 폴더 안
 packages/shared   화면과 서버가 함께 쓰는 API 타입
 apps/server       Fastify 서버: AI 연결, 번역 품질 처리, jar 분석, 방주(SQLite), 리소스팩 생성
 apps/web          React + Vite 화면
+desktop           Windows 프로그램(Electron). 위의 서버와 화면을 그대로 담아 창으로 보여 줌
 docs              기획서, QA 보고서, 화면 캡처
 ```
 
@@ -155,6 +185,14 @@ docs              기획서, QA 보고서, 화면 캡처
 npm run dev         # 서버 4317 + 화면 http://localhost:5173
 npm test
 npm run typecheck
+```
+
+Windows 실행 파일 만들기 (결과는 `desktop/release`):
+
+```bash
+npm install && npm run build
+npm --prefix desktop install
+npm --prefix desktop run dist
 ```
 
 - [서버 문서](apps/server/README.md): 환경변수, CLI 호출 방식

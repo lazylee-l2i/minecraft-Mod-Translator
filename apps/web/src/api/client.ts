@@ -46,7 +46,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   try {
     res = await fetch(path, init);
   } catch {
-    throw new ApiRequestError('network', '서버에 연결할 수 없어요. 번역기 서버가 켜져 있는지 확인해 주세요.', 0);
+    throw new ApiRequestError('network', '번역기에 연결할 수 없어요. 번역기가 켜져 있는지 확인해 주세요.', 0);
   }
   if (!res.ok) throw await toError(res);
   return res;

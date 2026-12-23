@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -71,13 +72,14 @@ export interface BuiltApp {
   app: FastifyInstance;
   store: Store;
   cfg: AppConfig;
+  jobs: JobManager;
 }
 
 export async function buildApp(overrides: Partial<AppConfig> = {}, opts: { logger?: boolean } = {}): Promise<BuiltApp> {
   const cfg = loadConfig(process.env, overrides);
   const store = new Store(cfg.dataDir);
   const providers = new ProviderRegistry(cfg);
-  const mods = new ModRegistry(cfg.dataDir);
+  const mods = new ModRegistry(cfg.uploadsDir ?? path.join(cfg.dataDir, 'uploads'));
   const jobs = new JobManager(cfg, store, providers, mods);
 
   const app = Fastify({ logger: opts.logger ? { level: 'warn' } : false, bodyLimit: 8 * 1024 * 1024 });
@@ -100,6 +102,7 @@ export async function buildApp(overrides: Partial<AppConfig> = {}, opts: { logge
   await app.register(multipart, { throwFileSizeLimit: false, limits: { fileSize: cfg.maxUploadBytes, files: 50, fields: 10, parts: 120 } });
 
   const sse = new Set<{ end(): void }>();
+  app.addHook('preClose', () => jobs.cancelAll());
   app.addHook('onClose', async () => {
     for (const r of sse) r.end();
     store.close();
@@ -311,5 +314,5 @@ export async function buildApp(overrides: Partial<AppConfig> = {}, opts: { logge
     app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'not_found', message: '존재하지 않는 경로입니다.' }));
   }
 
-  return { app, store, cfg };
+  return { app, store, cfg, jobs };
 }

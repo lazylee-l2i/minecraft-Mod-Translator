@@ -15,6 +15,7 @@
 
 ### 핵심 아키텍처 결정
 - 구독형 CLI는 **사용자 PC에서** 실행되어야 하므로 "웹 버전" = **로컬 웹앱**입니다. `npm start`를 실행하면 Node 서버가 `127.0.0.1`에 뜨고, 브라우저 UI를 엽니다. 원격 호스팅은 범위 밖이지만 API 키 전용 모드라면 나중에 가능하도록 구조를 짭니다.
+- 웹이 낯선 사용자를 위해 **Windows 프로그램**(`desktop`, Electron)도 제공합니다. 같은 서버와 화면을 그대로 담으며, 창·저장·종료 동작만 따로 구현합니다. 웹 사용자의 설치가 무거워지지 않도록 npm workspaces 밖에 둡니다.
 - 언어는 TypeScript 하나로 통일합니다. 구성은 npm workspaces 모노레포입니다.
   - `packages/shared` — **팀 간 API 계약**(타입). PM 소유이며, 변경이 필요하면 PM에게 보고한 뒤 고칩니다.
   - `apps/server` — Fastify, `node:sqlite`(네이티브 빌드 없음), fflate(zip), cross-spawn(Windows .cmd 호환)

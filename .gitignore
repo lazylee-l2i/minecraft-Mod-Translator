@@ -12,3 +12,7 @@ playwright-report/
 skills-lock.json
 qa/
 apps/web/screenshots/
+
+# desktop build
+desktop/app/
+desktop/release/

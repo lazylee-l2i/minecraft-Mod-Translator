@@ -167,7 +167,7 @@ function EngineConfig({ p }: { p: ProviderStatus }) {
                 placeholder={p.hasEnvApiKey ? '환경변수의 키를 쓰고 있어요 (비워 두어도 돼요)' : 'sk-…'}
                 onChange={(e) => session.updateDraft(p.id, { apiKey: e.target.value })}
               />
-              <p className="hint">키는 파일에 저장하지 않아요. 이 브라우저 탭과 번역기 서버의 메모리에만 있다가, 탭을 닫거나 서버를 끄면 사라져요.</p>
+              <p className="hint">키는 파일에 저장하지 않아요. 번역기를 끄거나 새로고침하면 사라져요.</p>
             </div>
           )}
           {p.supportsBaseUrl && (

@@ -31,11 +31,11 @@ describe('엔진 화면', () => {
     expect(await screen.findByRole('heading', { name: '번역할 모드를 올리세요' })).toBeInTheDocument();
   });
 
-  it('API 엔진은 키가 있어야 진행할 수 있고, 키가 메모리에만 보관된다고 안내한다', async () => {
+  it('API 엔진은 키가 있어야 진행할 수 있고, 키를 파일에 저장하지 않는다고 안내한다', async () => {
     const user = userEvent.setup();
     renderApp('#/engine');
     await user.click(await screen.findByRole('radio', { name: /Anthropic/ }));
-    expect(screen.getByText(/메모리에만 있다가/)).toBeInTheDocument();
+    expect(screen.getByText(/키는 파일에 저장하지 않아요/)).toBeInTheDocument();
     const next = screen.getByRole('button', { name: /다음: 모드 올리기/ });
     expect(next).toBeDisabled();
     await user.type(screen.getByLabelText('API 키'), 'sk-test');

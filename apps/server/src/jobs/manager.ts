@@ -288,6 +288,16 @@ export class JobManager {
     }
   }
 
+  /** true while any translation is queued or running */
+  hasActive(): boolean {
+    return [...this.jobs.values()].some((j) => j.status === 'running' || j.status === 'queued');
+  }
+
+  /** Stop everything (used on shutdown so that no CLI child process is left behind). */
+  async cancelAll(): Promise<void> {
+    await Promise.all([...this.jobs.keys()].map((id) => this.cancel(id)));
+  }
+
   async cancel(id: string): Promise<JobState> {
     const job = this.get(id);
     if (job.status === 'running' || job.status === 'queued') {

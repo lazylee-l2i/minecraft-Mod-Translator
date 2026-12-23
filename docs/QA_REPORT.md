@@ -3,7 +3,7 @@
 > QA 스크립트와 테스트용 jar(악성 jar 포함)는 저장소에 올리지 않았습니다.
 
 ## 실행 요약
-- 빌드/정적 검사: typecheck 통과, 서버 테스트 97개 통과(1개 skip: `MCT_LIVE_CLI=1`에서만 도는 실제 CLI 테스트), 웹 테스트 21개 통과, build 성공
+- 빌드/정적 검사: typecheck 통과, 서버 테스트 98개 통과(1개 skip: `MCT_LIVE_CLI=1`에서만 도는 실제 CLI 테스트), 웹 테스트 21개 통과, build 성공
 - E2E(mock 엔진, 브라우저): 업로드 → 진행(SSE) → 취소/새로고침 복원 → 리뷰(수정·재번역·필터 재번역) → 내보내기 → 방주 왕복 모두 PASS.
 - 보안: 127.0.0.1 바인드, 위조 Host/외부 Origin 거부, zip slip/압축 폭탄/과대 업로드 거부, 모델명 인젝션 거부, API 키가 디스크에 남지 않음. 모두 PASS.
 - pack.mcmeta: 1.10.2(2, `ko_KR.lang`), 1.12.2(3, `ko_kr.lang`), 1.20.1(15), 1.21.4(46), 1.21.9(min/max_format 69), 26.3(min_format [97,1]). minecraft.wiki와 대조 완료.
@@ -36,6 +36,13 @@
 | Welcome, apprentice. Gather §6Mana Crystal§r from the Crystal Caverns and bring it to the Arcane Anvil.\n\nBeware of the Ember Wisp! | 어서 오세요, 견습생. 수정 동굴에서 §6마나 수정§r을 모아 비전 모루로 가져오세요.\n\n불씨 위습을 조심하세요! | 이름 4종 일관 |
 
 아쉬운 점: "Arcane Forge"는 "아케인 포지"(음차), "Arcane Anvil"은 "비전 모루"(의역)로 엇갈렸습니다. 기본 스타일 가이드에 일관성 규칙을 추가한 뒤 같은 모드를 다시 번역했을 때(1회)는 "비전 대장간", "비전 모루"로 통일되었습니다.
+
+## Windows 프로그램 (2026-12-23, Windows 11)
+- 창 동작: 중복 실행 방지, 번역 중 닫기 확인, 외부 주소로 화면 이동 차단, `resourcepacks` 기본 저장 위치, 저장된 zip 내용, 종료까지 PASS(mock 엔진)
+- 설치 파일: 설치 → 실행(1.5초) → Claude Code 연결 테스트 → jar 분석 → 종료 → 제거(바로가기·등록 정보 남지 않음) PASS
+- 휴대용 파일: 실행(약 11초) → jar 분석 → 종료 PASS
+- 기본 포트를 다른 프로그램이 쓰고 있어도 다른 포트로 실행됨
+- 확인하지 못한 것: Windows 10, 다른 PC에서의 SmartScreen·백신 반응
 
 ## 검증하지 못한 것
 - codex/gemini CLI 실기 테스트(미설치. 가짜 실행 파일로만 검증)

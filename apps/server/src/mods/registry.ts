@@ -12,13 +12,10 @@ interface Upload {
   byLang: Map<string, ModData>;
 }
 
-/** Uploaded jars live under <dataDir>/uploads; parsed lang data is cached in memory per target language. */
+/** Uploaded jars live in `dir` (one running instance per directory); parsed lang data is cached in memory per target language. */
 export class ModRegistry {
   private uploads = new Map<string, Upload>();
-  readonly dir: string;
-
-  constructor(dataDir: string) {
-    this.dir = path.join(dataDir, 'uploads');
+  constructor(readonly dir: string) {
     fs.rmSync(this.dir, { recursive: true, force: true }); // uploads are temporary: clean leftovers of a previous run
     fs.mkdirSync(this.dir, { recursive: true });
   }

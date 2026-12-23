@@ -5,6 +5,8 @@ import fs from 'node:fs';
 export interface AppConfig {
   port: number;
   dataDir: string;
+  /** temporary jars, wiped on start; default <dataDir>/uploads */
+  uploadsDir?: string;
   enableMock: boolean;
   maxUploadBytes: number;
   cliTimeoutMs: number;
