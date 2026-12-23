@@ -1,0 +1,22 @@
+{
+  "name": "mc-mod-translator",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "마인크래프트 모드를 한국어로 번역하는 프로그램",
+  "author": "LazyLee",
+  "license": "MIT",
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "start": "npm run bundle && electron app",
+    "dist": "npm run bundle && electron-builder --win --x64 --publish never",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

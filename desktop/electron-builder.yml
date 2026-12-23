@@ -1,0 +1,23 @@
+appId: com.lazylee.mcmodtranslator
+productName: MC Mod Translator
+directories:
+  app: app
+  output: release
+  buildResources: build
+asar: true
+electronLanguages: [ko, en-US]
+win:
+  icon: build/icon.png
+  target: [nsis, portable]
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: 마인크래프트 모드 번역기
+  artifactName: MC-Mod-Translator-Setup-${version}.${ext}
+portable:
+  artifactName: MC-Mod-Translator-Portable-${version}.${ext}
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true

@@ -1,273 +1,244 @@
-# Minecraft Mod Translator v2.0
+# Minecraft Mod Translator v3
 
-![Minecraft Logo](./mdimg/minecraft_logo_icon_168974.webp)
+마인크래프트 모드(`.jar`)와 모드팩을 AI로 한국어로 번역해 **리소스팩**으로 만들어 주는 프로그램입니다. **Windows 프로그램**으로 설치해 쓰거나, **웹 버전**을 내 PC에서 켜고 브라우저로 쓸 수 있습니다. 모드 파일은 수정하지 않습니다.
 
-**AI 기반 마인크래프트 모드 자동 번역기**
+![번역 결과를 검토하는 화면](docs/images/05-review.png)
 
-> 다중 LLM 지원 | 번역 캐시 | GUI 인터페이스 | Resource Pack 생성 | 비영어권 모드 지원
+- **구독 중인 AI로 번역**: Claude Code가 설치되어 있으면 API 키 없이 구독으로 번역합니다. Codex CLI, Gemini CLI와 API 키, Ollama도 지원합니다.
+- **모드팩 통째로 번역**: 모드팩 폴더를 올리면 모드 수백 개와 퀘스트, KubeJS 스크립트, 안내서의 글까지 한 번에 번역합니다.
+- **서식 기호 보호**: `%s`, `§a`, `{0}`, `<b>` 같은 기호가 번역 후에도 그대로 남았는지 검사합니다.
+- **용어 통일**: 아이템과 블록 이름을 먼저 번역하고, 설명문에서도 같은 이름을 씁니다.
+- **빠진 부분만 번역**: 모드에 한국어가 일부 들어 있으면 없는 문장만 채웁니다.
+- **번역 재사용**: 한 번 번역한 문장은 "방주"에 저장되어, 모드가 업데이트되어도 바뀐 문장만 새로 번역합니다.
 
----
+## 목차
+1. [설치와 실행](#설치와-실행)
+2. [AI 준비하기](#ai-준비하기)
+3. [사용 방법](#사용-방법)
+4. [모드팩 번역하기](#모드팩-번역하기)
+5. [게임에 적용하기](#게임에-적용하기)
+6. [번역을 내 취향에 맞추기](#번역을-내-취향에-맞추기)
+7. [문제가 생겼을 때](#문제가-생겼을-때)
+8. [데이터와 보안](#데이터와-보안)
+9. [알려진 한계](#알려진-한계)
+10. [개발자용 정보](#개발자용-정보)
 
-## 📸 미리보기
+## 설치와 실행
 
-### 프로그램 인터페이스
-![GUI](./mdimg/GUI.PNG)
-*직관적인 GUI를 통해 번역 엔진 설정, 모드 관리, 진행 상황 확인이 가능합니다.*
+두 버전은 화면과 번역 기능이 같습니다. 방주와 용어집도 함께 쓰므로 나중에 바꿔 써도 됩니다.
 
-### 번역 결과 예시
-![Translation Result](./mdimg/01.png)  
-*AI를 통해 문맥에 맞는 자연스러운 한국어 번역을 제공합니다.*
-### 모델별 번역 결과 비교  
-![AA](./mdimg/번역결과.png)
----
+| | Windows 프로그램 | 웹 버전 |
+|---|---|---|
+| 추천 대상 | 처음 쓰는 분, 터미널이 낯선 분 | 개발자, macOS·Linux 사용자 |
+| 준비물 | 없음 (Windows 10 이상, 64비트) | Node.js 22 이상 |
+| 실행 | 아이콘 더블클릭 | 터미널에서 `npm start` 후 브라우저로 접속 |
 
-## 1. 프로젝트 소개
+### Windows 프로그램
 
-### 1.1 개요
-**Minecraft Mod Translator v2.0**은 최신 AI 모델(GPT-4o, Claude 3, Llama 3 등)을 활용하여 마인크래프트 모드를 자동으로 한글화하는 도구입니다.
+![Windows 프로그램 화면](docs/images/desktop-app.png)
 
-**모드 파일을 직접 수정하지 않고** Resource Pack(리소스팩) 형태로 번역을 생성하므로, 모드 원본의 무결성을 유지하면서 안전하게 번역을 적용할 수 있습니다.
+[다운로드 페이지](https://github.com/lazylee-l2i/minecraft-Mod-Translator/releases/latest)에서 하나를 받아 실행합니다.
 
-### 1.2 v2.0의 주요 특징
+- **`MC-Mod-Translator-Setup-3.0.0.exe`** (추천): 설치하면 바탕 화면에 아이콘이 생깁니다.
+- **`MC-Mod-Translator-Portable-3.0.0.exe`**: 설치 없이 바로 실행합니다. 켤 때마다 10초쯤 더 걸립니다.
 
-| 기능 | 설명 |
-|------|------|
-| **다중 LLM 지원** | OpenAI, OpenRouter, Ollama(로컬) 등 다양한 엔진 선택 가능 |
-| **모델 자동 탐색** | Ollama 로컬 모델 및 API 기반 모델 목록 자동 동기화 |
-| **스마트 캐시** | 동일한 모드/버전은 재번역 없이 즉시 로드하여 비용과 시간 절감 |
-| **원본 번역 보존** | 모드 내에 이미 한글 번역이 포함된 경우 자동으로 감지하여 생략 가능 |
-| **다국어 지원** | 포르투갈어, 중국어 등 영어가 아닌 언어로 작성된 모드도 한국어로 번역 |
-| **배치 최적화** | 대용량 언어 파일을 분할 처리하여 로컬 LLM의 VRAM 부족 문제 해결 |
+> 처음 실행할 때 **"Windows의 PC 보호"** 화면이 나올 수 있습니다. 개인이 만든 프로그램이라 유료 인증서로 서명하지 않았기 때문입니다. 이 저장소에서 받은 파일이 맞다면 **추가 정보 → 실행**을 누르세요.
 
----
+프로그램에서만 되는 것:
+- 리소스팩을 저장할 때 게임의 `resourcepacks` 폴더를 자동으로 찾아 엽니다.
+- 번역 중에 창을 닫으면 정말 끌지 먼저 물어봅니다.
 
-## 2. 시작하기
+### 웹 버전
 
-### 2.1 필수 요구사항
-- **Python 3.10 이상**
-- **Ollama** (로컬 모델 사용 시)
-- **API Key** (OpenAI 또는 OpenRouter 사용 시)
+[Node.js](https://nodejs.org/) 22 이상을 설치한 뒤 실행합니다.
 
-### 2.2 설치 방법
 ```bash
-# 저장소 클론
 git clone https://github.com/lazylee-l2i/minecraft-Mod-Translator.git
 cd minecraft-Mod-Translator
-
-# 의존성 설치
-pip install -r requirements.txt
+npm install
+npm run build
+npm start
 ```
 
----
+브라우저에서 **http://127.0.0.1:4317** 을 엽니다. 끌 때는 터미널에서 `Ctrl+C`를 누릅니다. 다음부터는 `npm start`만 실행하면 됩니다.
 
-## 3. 사용 방법
+## AI 준비하기
 
-### 3.1 프로그램 실행
-```bash
-python -m src.main
-```
+아래 중 **하나만** 준비하면 됩니다.
 
-### 3.2 번역 엔진 설정
+### 구독형 도구
 
-이 프로그램은 **OpenAI**, **OpenRouter**, **Ollama (로컬)** 세 가지 LLM 제공자를 지원합니다.
+| 도구 | 설치 | 로그인 |
+|---|---|---|
+| Claude Code | [설치 안내](https://claude.com/claude-code) | 터미널에서 `claude` 실행 |
+| Codex CLI | `npm i -g @openai/codex` | 터미널에서 `codex` 실행 |
+| Gemini CLI | `npm i -g @google/gemini-cli` | 터미널에서 `gemini` 실행 |
 
----
+API 요금 대신 구독 사용량을 씁니다. 번역량이 많으면 사용 한도에 빨리 닿을 수 있습니다.
 
-#### 🔷 OpenAI 사용하기
+> 실제 번역까지 확인한 도구는 Claude Code입니다. Codex CLI와 Gemini CLI는 공식 문서대로 구현했지만 실제 프로그램으로는 아직 확인하지 못했습니다.
 
-OpenAI의 GPT 모델을 사용하여 고품질 번역을 수행합니다.
+### API 키
 
-**1. API 키 발급**
-1. [OpenAI Platform](https://platform.openai.com/)에 접속하여 계정 생성
-2. [API Keys 페이지](https://platform.openai.com/api-keys)에서 새 API 키 생성
-3. 생성된 키를 안전한 곳에 복사 (한 번만 표시됨)
+Anthropic, OpenAI, OpenRouter, Google Gemini의 API 키를 화면에 입력합니다. 쓴 만큼 요금이 나옵니다.
 
-**2. 프로그램에서 설정**
-1. 번역 엔진에서 `OpenAI` 선택
-2. API Key 입력란에 발급받은 키 입력
-3. `🔄 모델 목록` 클릭하여 사용 가능한 모델 불러오기
-4. 원하는 모델 선택 (추천: `gpt-4o` 또는 `gpt-4o-mini`)
+### Ollama
 
-**추천 모델**
-| 모델 | 특징 |
-|------|------|
-| `gpt-4o` | 최고 품질, 비용 높음 |
-| `gpt-4o-mini` | 빠른 속도, 합리적인 가격, 품질 우수 |
+[Ollama](https://ollama.com/)를 설치하고 모델을 내려받으면 내 PC에서 무료로 번역합니다. 품질과 속도는 모델과 그래픽카드에 따라 다릅니다.
 
-> 💡 **Tip**: `gpt-4o-mini`는 비용 대비 성능이 뛰어나 대량 번역에 추천됩니다.
+## 사용 방법
 
----
+### 1. AI 고르기
+설치된 도구에는 "설치됨"이 표시됩니다. **연결 테스트**로 동작을 확인할 수 있습니다. 도구를 방금 설치했다면 **설치 상태 다시 확인**을 누르세요.
 
-#### 🔶 OpenRouter 사용하기
+![AI를 고르는 화면](docs/images/01-engine.png)
 
-OpenRouter는 다양한 AI 모델을 **단일 API**로 접근할 수 있는 서비스입니다. OpenAI, Anthropic, Meta 등 여러 제공자의 모델을 사용할 수 있습니다.
+### 2. 모드 올리기
+`.jar` 파일을 끌어다 놓습니다. 여러 개를 한꺼번에 올릴 수 있고, 문장 수와 이미 들어 있는 한국어 비율을 보여 줍니다. 모드팩은 [모드팩 번역하기](#모드팩-번역하기)를 보세요.
 
-**1. API 키 발급**
-1. [OpenRouter](https://openrouter.ai/)에 접속하여 계정 생성
-2. [Keys 페이지](https://openrouter.ai/keys)에서 새 API 키 생성
-3. 생성된 키를 복사
+![모드를 올리는 화면](docs/images/02-mods.png)
 
-**2. 프로그램에서 설정**
-1. 번역 엔진에서 `OpenRouter` 선택
-2. API Key 입력란에 발급받은 키 입력
-3. `🔄 모델 목록` 클릭하여 사용 가능한 모델 불러오기
-4. 원하는 모델 선택
+### 3. 번역 방식 정하기
+처음이라면 기본값 그대로 **번역 시작**을 누르면 됩니다.
 
-**추천 모델**
-| 모델 | 특징 |
-|------|------|
-| `openai/gpt-4o` | OpenAI GPT-4o |
-| `anthropic/claude-3.5-sonnet` | Claude 3.5, 뛰어난 한국어 번역 |
-| `google/gemini-2.0-flash-001` | Google Gemini 2.0, 빠른 속도 |
-| `meta-llama/llama-3.3-70b-instruct` | Llama 3.3 70B, 무료 티어 가능 |
+![번역 방식을 정하는 화면](docs/images/03-options.png)
 
-> 💡 **Tip**: OpenRouter는 무료 크레딧을 제공하므로 부담 없이 시작할 수 있습니다.
+### 4. 기다리기
+이름을 먼저, 설명문을 나중에 번역합니다. 도중에 취소해도 그때까지 번역한 문장은 방주에 남아서, 다시 시작하면 이어서 진행됩니다.
 
----
+![번역이 진행되는 화면](docs/images/04-progress.png)
 
-#### 🟢 Ollama (로컬 LLM) 사용하기
+### 5. 결과 고치기
+번역에 실패했거나 확인이 필요한 문장이 먼저 나옵니다. 번역문을 누르면 바로 고칠 수 있고, 직접 고친 번역은 다음번에 가장 먼저 쓰입니다. 골라서 다시 번역할 수도 있습니다.
 
-Ollama를 사용하면 **인터넷 연결 없이** 로컬에서 LLM을 실행할 수 있습니다. API 키가 필요 없으며, 무료로 사용할 수 있습니다.
+![번역문을 직접 고치는 화면](docs/images/05-review-edit.png)
 
-**1. Ollama 설치**
-1. [Ollama 공식 사이트](https://ollama.com/)에서 설치 파일 다운로드
-2. 설치 후 터미널/PowerShell에서 Ollama 실행 확인:
-   ```bash
-   ollama --version
-   ```
+### 6. 내보내기
+게임 버전을 고르고 **리소스팩 다운로드**를 누릅니다. 목록에 없는 버전은 팩 형식 번호(pack_format)를 직접 입력합니다.
 
-**2. 모델 다운로드**
-사용할 모델을 미리 다운로드해야 합니다:
-```bash
-# 추천 모델 다운로드 예시
-ollama pull llama3.2        # 8GB VRAM 권장
-ollama pull qwen2.5:7b      # 6GB VRAM 권장
-ollama pull gemma2:2b       # 4GB VRAM 권장
-```
+![리소스팩을 내보내는 화면](docs/images/06-export.png)
 
-**3. Ollama 서버 실행**
-```bash
-ollama serve
-```
-> 기본 포트는 `http://localhost:11434`입니다.
+## 모드팩 번역하기
 
-**4. 프로그램에서 설정**
-1. 번역 엔진에서 `Ollama` 선택
-2. 서버 URL 확인 (기본값: `http://localhost:11434`)
-3. `🔄 모델 목록` 클릭하여 다운로드된 모델 불러오기
-4. 원하는 모델 선택
+![모드팩을 올린 화면](docs/images/09-modpack.png)
 
----
+1. CurseForge나 Modrinth 실행기로 모드팩을 먼저 설치합니다.
+2. 번역기의 **폴더 고르기**로 설치된 모드팩 폴더를 고릅니다. `mods`, `config`, `kubejs` 폴더가 보이는 곳입니다. 끌어다 놓아도 됩니다.
+3. 번역하고 내보내는 방법은 모드와 같습니다.
 
-### 3.3 VRAM별 추천 모델 (Ollama)
+내려받은 모드팩 파일(`.zip`, `.mrpack`)도 올릴 수 있습니다. 다만 이 파일에는 모드가 이름만 적혀 있는 경우가 많아서, 아이템 이름까지 번역하려면 설치된 폴더를 올려야 합니다.
 
-로컬 LLM 사용 시 그래픽카드의 VRAM에 따라 적절한 모델을 선택해야 합니다.
+**번역하는 것**
+- 모드 전체의 언어 파일과 안내서(Patchouli)
+- 모드팩이 바꾸거나 추가한 언어 파일 (KubeJS, OpenLoader, 리소스팩)
+- FTB Quests 퀘스트
+- KubeJS 스크립트의 아이템 이름, 툴팁, 채팅 메시지
 
-| VRAM 용량 | 추천 모델 | 다운로드 명령어 | 비고 |
-|-----------|----------|-----------------|------|
-| **4GB 이하** | `gemma2:2b`, `qwen2.5:1.5b` | `ollama pull gemma2:2b` | 기본적인 번역 가능, 복잡한 문장은 품질 저하 |
-| **6GB** | `qwen2.5:7b`, `llama3.2:3b` | `ollama pull qwen2.5:7b` | 일반적인 모드 번역에 적합 |
-| **8GB** | `llama3.2`, `qwen2.5:7b` | `ollama pull llama3.2` | 균형 잡힌 선택, 대부분의 번역에 충분 |
-| **12GB** | `qwen2.5:14b`, `llama3.1:8b` | `ollama pull qwen2.5:14b` | 높은 번역 품질 |
-| **16GB 이상** | `qwen2.5:32b`, `llama3.3:70b` | `ollama pull qwen2.5:32b` | 최고 품질, 느린 속도 |
+**걸리는 시간**: 모드팩은 양이 많습니다. 모드 370개짜리 모드팩은 번역할 문장이 약 3만 9천 개, AI 요청이 약 900회였습니다. 구독 사용 한도에 닿으면 멈출 수 있는데, 나중에 다시 시작하면 남은 문장부터 이어집니다. 급하지 않은 모드는 목록에서 빼고 시작해도 됩니다.
 
-> ⚠️ **VRAM이 부족한 경우**: 클라우드 API(OpenAI, OpenRouter)를 사용하는 것이 더 효율적입니다.
+**내보내기**: 퀘스트나 스크립트에 직접 적힌 글은 리소스팩으로 바꿀 수 없습니다. 이런 글이 있으면 내보내기 화면에 **모드팩 파일 다운로드** 버튼이 함께 나옵니다. [적용 방법](#모드팩-파일-적용하기)은 아래에 있습니다.
 
----
+![모드팩을 내보내는 화면](docs/images/10-modpack-export.png)
 
-### 3.4 번역 단계
+## 게임에 적용하기
 
-1. **엔진 설정**: 위 가이드를 참고하여 LLM 제공자를 설정합니다.
-2. **모델 선택**: `🔄 모델 목록` 버튼을 눌러 사용 가능한 모델을 불러온 후 선택합니다.
-3. **버전 설정**: 대상 마인크래프트 버전을 선택합니다 (리소스팩 포맷 자동 결정).
-4. **모드 추가**: 번역할 모드(`.jar`) 파일을 `input_mods` 폴더에 넣거나 UI에서 추가합니다.
-5. **옵션 확인**: '번역 캐시 사용' 및 '원본 번역 포함 모드 생략' 옵션을 확인합니다.
-6. **번역 시작**: `🚀 번역 시작` 버튼을 클릭합니다.
+Windows 프로그램에서 `resourcepacks` 폴더에 바로 저장했다면 2번부터 하면 됩니다.
 
----
-
-### 3.5 리소스팩 적용
-
-번역이 완료되면 `result_pack/Translated_ResourcePack.zip` 파일이 생성됩니다.
-
-**적용 방법:**
-1. 생성된 `Translated_ResourcePack.zip` 파일을 복사
-2. 마인크래프트 `resourcepacks` 폴더에 붙여넣기
+1. 내려받은 `.zip`을 압축을 풀지 말고 `resourcepacks` 폴더에 넣습니다.
    - Windows: `%appdata%\.minecraft\resourcepacks`
    - macOS: `~/Library/Application Support/minecraft/resourcepacks`
    - Linux: `~/.minecraft/resourcepacks`
-3. 게임 실행 후 **설정 → 리소스 팩**에서 활성화
+2. 게임에서 **설정 → 리소스 팩**을 열고 팩을 켭니다.
+3. 게임 언어를 **한국어**로 설정합니다.
 
----
+CurseForge나 Modrinth 같은 실행기를 쓴다면 해당 모드팩 폴더 안의 `resourcepacks`에 넣으세요.
 
-## 4. 트러블슈팅
+### 모드팩 파일 적용하기
 
-### ❌ 배치 크기 관련 오류
+모드팩을 번역했고 **모드팩 파일**(`..._modpack_files.zip`)도 받았다면 리소스팩과 함께 적용합니다.
 
-일부 모델(특히 로컬 LLM)은 큰 배치 크기에서 다음과 같은 오류가 발생할 수 있습니다:
-- `Invalid JSON in response`
-- `Translation request timed out`
-- `CUDA out of memory`
+1. 모드팩 폴더의 `config`와 `kubejs` 폴더를 다른 곳에 복사해 둡니다. 되돌릴 때 필요합니다.
+2. 받은 `.zip`을 모드팩 폴더(`mods` 폴더가 있는 곳)에 풀고 덮어씁니다. 모드팩을 여러 개 함께 번역했다면 zip 안에 모드팩 이름별 폴더가 있으니, 맞는 폴더의 내용만 넣으세요.
+3. 게임을 다시 시작합니다.
 
-**해결 방법:**
-1. **배치 크기 줄이기**: 기본값 50에서 20~30으로 줄여보세요
-2. **더 작은 모델 사용**: VRAM에 맞는 모델을 선택하세요
-3. **클라우드 API 사용**: VRAM이 부족하다면 OpenAI/OpenRouter 활용
+모드팩을 업데이트하면 다시 넣어야 합니다. 멀티플레이 서버의 퀘스트와 채팅 메시지는 서버에도 같은 파일을 넣어야 한국어로 나옵니다.
 
-### ❌ Ollama 연결 오류
+## 번역을 내 취향에 맞추기
+
+왼쪽 아래 **설정**에서 바꿉니다. 바꾼 내용은 다음 번역부터 적용됩니다.
+
+**번역 스타일**: AI에게 주는 말투와 표기 규칙을 직접 고칩니다.
+
+![번역 스타일 편집 화면](docs/images/07-settings-style.png)
+
+**용어집**: 특정 단어의 번역을 정해 둡니다. 기본 제공 용어보다 우선합니다.
+
+![용어집 화면](docs/images/08-settings-glossary.png)
+
+**방주(번역 기록)**: 쌓인 번역을 파일로 내보내거나 가져옵니다. 친구와 번역을 나눌 때 쓸 수 있습니다.
+
+## 문제가 생겼을 때
+
+| 증상 | 해결 |
+|---|---|
+| 도구가 "설치 안 됨"으로 나옴 | 새 터미널에서 `claude --version`처럼 실행되는지 확인하고, 번역기를 껐다 켠 뒤 **설치 상태 다시 확인**을 누릅니다. |
+| 연결 테스트 실패 | 터미널에서 도구를 직접 실행해 로그인되어 있는지 확인합니다. API 키를 쓴다면 키와 남은 크레딧을 확인합니다. |
+| 번역이 중간에 멈추거나 실패가 많음 | 구독 한도에 닿았는지 확인합니다. 옵션의 **고급 설정**에서 배치 크기를 줄여 보세요. 로컬 모델에서 특히 효과가 있습니다. |
+| "Windows의 PC 보호" 화면이 나옴 | **추가 정보 → 실행**을 누릅니다. [이유](#windows-프로그램) |
+| 웹 버전에서 `4317` 포트를 이미 쓰고 있음 | 다른 포트로 실행합니다. PowerShell: `$env:PORT=4400; npm start` / macOS·Linux: `PORT=4400 npm start` |
+| 게임에서 영어로 나옴 | 게임 언어가 한국어인지, 리소스팩이 켜져 있는지, 내보낼 때 고른 버전이 맞는지 확인합니다. 모드 코드(jar) 안에 직접 적힌 글자는 번역할 수 없습니다. |
+| 모드팩의 퀘스트만 영어로 나옴 | [모드팩 파일](#모드팩-파일-적용하기)도 넣었는지 확인합니다. |
+
+## 데이터와 보안
+
+- 방주, 용어집, 설정은 내 PC의 `~/.mc-translator/data.db`에 저장됩니다. 위치는 환경변수 `MCT_DATA_DIR`에 전체 경로를 넣어 바꿉니다.
+- API 키는 디스크에 저장하지 않습니다. 새로고침하면 다시 입력해야 합니다. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` 환경변수로도 넣을 수 있습니다.
+- 모드 파일은 내 PC에서 처리합니다. 번역할 문장은 고른 AI 서비스로 전송됩니다(Ollama 제외).
+- 번역기는 내 PC에서만 접속할 수 있습니다. 웹 버전에는 로그인 기능이 없으니 인터넷에 공개하지 마세요.
+
+## 알려진 한계
+
+- 모드팩은 마인크래프트 1.20.1용 2개(Forge의 DeceasedCraft, Fabric의 Homestead)로 확인했습니다. 다른 모드팩에서는 빠지는 문장이 있을 수 있습니다.
+- 모드팩에서 아직 번역하지 못하는 것: CraftTweaker 스크립트(`.zs`), 모드마다 형식이 다른 설정 파일의 글, 1.19 이하에서 `data` 폴더에 든 안내서, 스크립트에서 `'안녕 ' + 이름`처럼 조각을 이어 붙인 문장
+- 실행 프로그램은 Windows용만 있고, Windows 11에서 확인했습니다. 자동 업데이트는 없으니 새 버전은 다시 받아 설치하세요.
+- 만든 리소스팩의 형식은 검사했지만, 실제 게임에 넣어 보는 테스트는 아직 하지 못했습니다.
+- Codex CLI, Gemini CLI와 Anthropic, OpenRouter, Gemini API는 실제 서비스로 확인하지 못했습니다.
+- 26.x 버전의 팩 형식 번호는 [Minecraft Wiki](https://minecraft.wiki/w/Pack_format)의 표를 따랐습니다.
+- 기본 용어 120개는 사람의 검수를 거치지 않았습니다. 틀린 용어를 발견하면 이슈로 알려 주세요.
+- 번역기를 끄면 진행 중이던 작업 목록은 사라집니다. 방주에 저장된 번역은 남습니다.
+
+## 개발자용 정보
 
 ```
-Cannot connect to Ollama server at http://localhost:11434
+packages/shared   화면과 서버가 함께 쓰는 API 타입
+apps/server       Fastify 서버: AI 연결, 번역 품질 처리, 모드·모드팩 분석, 방주(SQLite), 리소스팩 생성
+apps/web          React + Vite 화면
+desktop           Windows 프로그램(Electron). 위의 서버와 화면을 그대로 담아 창으로 보여 줌
+docs              기획서, QA 보고서, 화면 캡처
 ```
 
-**해결 방법:**
-1. Ollama가 실행 중인지 확인: `ollama serve`
-2. 방화벽이 11434 포트를 차단하지 않는지 확인
-3. 서버 URL이 올바른지 확인
-
-### ❌ API 키 오류
-
-```
-401 Unauthorized
+```bash
+npm run dev         # 서버 4317 + 화면 http://localhost:5173
+npm test
+npm run typecheck
 ```
 
-**해결 방법:**
-1. API 키가 올바르게 입력되었는지 확인
-2. API 키에 충분한 크레딧이 있는지 확인
-3. OpenRouter의 경우 [Keys 페이지](https://openrouter.ai/keys)에서 키 상태 확인
+Windows 실행 파일 만들기 (결과는 `desktop/release`):
 
-### ❌ 번역 결과가 이상한 경우
-
-**해결 방법:**
-1. 더 큰 모델 사용 (예: `gpt-4o`, `qwen2.5:14b` 이상)
-2. 배치 크기를 줄여서 모델이 더 집중할 수 있게 함
-3. 로컬 모델보다 클라우드 API가 일반적으로 품질이 높음
-
----
-
-## 5. 프로젝트 구조
-```
-src/
-├── core/           # 번역 엔진, JAR 추출, 리소스팩 생성 로직
-├── ui/             # Tkinter 기반 GUI 컴포넌트 및 스타일
-├── config/         # 앱 상수 및 마인크래프트 버전별 설정
-├── models/         # 데이터 구조 정의
-└── utils/          # 로깅, 파일 관리, 예외 처리
+```bash
+npm install && npm run build
+npm --prefix desktop install
+npm --prefix desktop run dist
 ```
 
----
+- [서버 문서](apps/server/README.md): 환경변수, CLI 호출 방식
+- [기획서](docs/PLAN.md)
+- [QA 보고서](docs/QA_REPORT.md)
 
-## 6. 라이선스
-이 프로젝트는 **MIT License**를 따릅니다.
+Python으로 만든 이전 버전(v2)은 [여기](https://github.com/lazylee-l2i/minecraft-Mod-Translator/tree/fd77672)에서 볼 수 있습니다.
 
----
+## 라이선스
 
-## 7. 기여하기
-버그 제보나 기능 제안은 Issue를 통해 남겨주세요. PR은 언제나 환영합니다!
+[MIT](LICENSE). 버그 제보와 기능 제안은 이슈로 남겨 주세요.
 
----
-
-## 추후 진행사항
-1. 일반 사용자에게 프롬프트 개방
-2. 모드 번역 데이터 방주 제작
-3. 웹서비스화
+Mojang 또는 Microsoft와 관련 없는 비공식 프로그램입니다.
