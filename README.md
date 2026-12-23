@@ -135,6 +135,7 @@ CurseForge나 Modrinth 같은 실행기를 쓴다면 해당 모드팩 폴더 안
 
 ## 알려진 한계
 
+- **JS 기반 스크립트(KubeJS 등)가 들어간 모드팩**은 아직 테스트를 마치지 못했습니다. 현재 테스트를 진행하고 있으며, 그 전까지는 일부 문장이 번역되지 않거나 예상과 다르게 동작할 수 있습니다.
 - 만든 리소스팩의 형식은 검사했지만, 실제 게임에 넣어 보는 테스트는 아직 하지 못했습니다.
 - Codex CLI, Gemini CLI와 Anthropic, OpenRouter, Gemini API는 실제 서비스로 확인하지 못했습니다.
 - 26.x 버전의 팩 형식 번호는 [Minecraft Wiki](https://minecraft.wiki/w/Pack_format)의 표를 따랐습니다.
