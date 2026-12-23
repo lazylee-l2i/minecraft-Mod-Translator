@@ -1,5 +1,7 @@
-import type { LangFileSummary, ModLoader, ModSummary } from '@mct/shared';
+import type { LangFileSummary, ModLoader, ModSummary, PackInfo } from '@mct/shared';
 import { isRealTranslation } from '../quality/pipeline';
+import type { LiteralSource } from '../modpack/literals';
+import { isVanillaString } from './vanilla';
 import { ZipError, ZipReader, type ZipLimits, DEFAULT_LIMITS } from './zip';
 
 export interface LangFileData {
@@ -8,13 +10,18 @@ export interface LangFileData {
   /** path (in the output pack) of the target-language file */
   targetPath: string;
   namespace: string;
-  kind: 'lang' | 'patchouli';
-  format: 'json' | 'lang';
+  /** quest/script: text written directly in the file; those literals are replaced in a copy of the file */
+  kind: 'lang' | 'patchouli' | 'quest' | 'script';
+  format: 'json' | 'lang' | 'snbt' | 'js';
+  /** true: a resource pack cannot carry this file, it has to be copied into the modpack folder */
+  overlay?: boolean;
   sourceLang: string;
   entries: Map<string, string>;
   existing: Map<string, string>;
   /** patchouli only: parsed source JSON, cloned on export */
   raw?: unknown;
+  /** quest/script only: original text and the position of every entry */
+  literals?: LiteralSource;
 }
 
 export interface ModData {
@@ -27,21 +34,36 @@ export interface ModData {
   files: LangFileData[];
   warnings: string[];
   summary: ModSummary;
+  /** modpack only: translations the pack ships for any namespace (they win over the ones inside mod jars) */
+  packExisting?: Map<string, Map<string, string>>;
 }
 
 const LANG_RE = /^assets\/([^/]+)\/lang\/([A-Za-z]{2,3}_[A-Za-z0-9]{2,4})\.(json|lang)$/;
 const PATCHOULI_RE = /^assets\/([^/]+)\/patchouli_books\/([^/]+)\/en_us\/(.+\.json)$/i;
+/** books with `i18n` point at language keys, which are translated in the language file itself */
+const LANG_KEY = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_/-]+)+$/;
 const PATCHOULI_FIELDS = new Set(['title', 'text', 'name', 'description', 'landing_text', 'subtitle', 'header']);
-const ENGLISH_PREF = ['en_us', 'en_gb', 'en_au', 'en_ca', 'en_nz'];
+export const ENGLISH_PREF = ['en_us', 'en_gb', 'en_au', 'en_ca', 'en_nz'];
+
+/** JSON plus what Minecraft's own reader lets through in hand-written files: comments, trailing commas, raw line breaks. */
+export function parseRelaxedJson(text: string): unknown {
+  const t = text.replace(/^\ufeff/, '');
+  try {
+    return JSON.parse(t);
+  } catch (e) {
+    const cleaned = t
+      .replace(/("(?:[^"\\]|\\[^])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_m, str: string | undefined) => str ?? ' ')
+      .replace(/("(?:[^"\\]|\\[^])*")|,(?=\s*[}\]])/g, (_m, str: string | undefined) =>
+        // raw line breaks and tabs inside a string are tolerated by the game as well
+        str === undefined ? '' : str.replace(/[\u0000-\u001f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`),
+      );
+    if (cleaned === t) throw e;
+    return JSON.parse(cleaned);
+  }
+}
 
 export function parseLangJson(text: string): Map<string, string> {
-  const t = text.replace(/^﻿/, '');
-  let data: unknown;
-  try {
-    data = JSON.parse(t);
-  } catch {
-    data = JSON.parse(t.replace(/,\s*([}\]])/g, '$1')); // trailing commas are common in hand-written mod files
-  }
+  const data = parseRelaxedJson(text);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('JSON 객체가 아님');
   const m = new Map<string, string>();
   for (const [k, v] of Object.entries(data as Record<string, unknown>)) if (typeof v === 'string') m.set(k, v);
@@ -69,7 +91,7 @@ export function extractPatchouli(doc: unknown): Map<string, string> {
       for (const [k, v] of Object.entries(node)) {
         const p = path ? `${path}.${k}` : k;
         if (typeof v === 'string') {
-          if (PATCHOULI_FIELDS.has(k) && v.trim()) out.set(p, v);
+          if (PATCHOULI_FIELDS.has(k) && v.trim() && !LANG_KEY.test(v.trim())) out.set(p, v);
         } else walk(v, p);
       }
     }
@@ -114,7 +136,7 @@ function manifestVersion(zip: ZipReader): string | undefined {
   }
 }
 
-interface ModInfo {
+export interface ModInfo {
   modId: string;
   name: string;
   version: string;
@@ -228,6 +250,8 @@ export function analyzeJar(
       }
     }
     if (!source) continue;
+    for (const [k, v] of source.entries) if (isVanillaString(ns, k, v)) source.entries.delete(k);
+    if (!source.entries.size) continue;
     const targetPathExisting = codes.get(target);
     const existing = targetPathExisting ? (parse(targetPathExisting, format) ?? new Map()) : new Map<string, string>();
     const targetFile = `${target}.${format}`;
@@ -249,7 +273,7 @@ export function analyzeJar(
     if (!m) continue;
     let raw: unknown;
     try {
-      raw = JSON.parse(zip.readText(name));
+      raw = parseRelaxedJson(zip.readText(name));
     } catch (e) {
       warnings.push(`${name}: 해석할 수 없음 (${(e as Error).message})`);
       continue;
@@ -260,7 +284,7 @@ export function analyzeJar(
     let existing = new Map<string, string>();
     if (zip.has(targetPath)) {
       try {
-        existing = extractPatchouli(JSON.parse(zip.readText(targetPath)));
+        existing = extractPatchouli(parseRelaxedJson(zip.readText(targetPath)));
       } catch {
         /* ignore broken existing file */
       }
@@ -279,27 +303,24 @@ function realExisting(f: LangFileData): number {
   return n;
 }
 
-function summarize(uploadId: string, fileName: string, info: ModInfo, files: LangFileData[], warnings: string[]): ModSummary {
+export function summarize(uploadId: string, fileName: string, info: ModInfo, files: LangFileData[], warnings: string[], pack?: PackInfo): ModSummary {
   const langFiles: LangFileSummary[] = [];
-  const patchouli = new Map<string, LangFileSummary>();
+  const grouped = new Map<string, LangFileSummary>(); // everything except language files: one row per kind and namespace
   let total = 0;
   let existing = 0;
   for (const f of files) {
     const ex = realExisting(f);
     total += f.entries.size;
     existing += ex;
-    if (f.kind === 'lang') {
-      langFiles.push({ namespace: f.namespace, kind: 'lang', format: f.format, sourceLang: f.sourceLang, entries: f.entries.size, existingTargetEntries: ex });
+    const key = `${f.kind}|${f.namespace}`;
+    const cur = f.kind === 'lang' ? undefined : grouped.get(key);
+    if (cur) {
+      cur.entries += f.entries.size;
+      cur.existingTargetEntries += ex;
     } else {
-      const cur = patchouli.get(f.namespace);
-      if (cur) {
-        cur.entries += f.entries.size;
-        cur.existingTargetEntries += ex;
-      } else {
-        const s: LangFileSummary = { namespace: f.namespace, kind: 'patchouli', format: 'json', sourceLang: 'en_us', entries: f.entries.size, existingTargetEntries: ex };
-        patchouli.set(f.namespace, s);
-        langFiles.push(s);
-      }
+      const row: LangFileSummary = { namespace: f.namespace, kind: f.kind, format: f.format, sourceLang: f.sourceLang, entries: f.entries.size, existingTargetEntries: ex };
+      grouped.set(key, row);
+      langFiles.push(row);
     }
   }
   return {
@@ -312,6 +333,7 @@ function summarize(uploadId: string, fileName: string, info: ModInfo, files: Lan
     langFiles,
     totalEntries: total,
     existingCoverage: total ? existing / total : 0,
+    ...(pack ? { pack } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
 }

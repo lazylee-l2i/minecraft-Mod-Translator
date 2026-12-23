@@ -18,7 +18,7 @@ MCT_LIVE_CLI=1 npx vitest run tests/live-cli.test.ts   # real claude call (uses 
 | `MCT_DATA_DIR` | `~/.mc-translator` | `data.db` (SQLite) and `uploads/` (temporary jars; wiped on start) |
 | `MCT_ENABLE_MOCK` | off | `1` exposes the `mock` provider (deterministic fake: `[KO] ` + source, tokens kept; source containing `FAILME` corrupts tokens -> `failed`) |
 | `MCT_MOCK_DELAY_MS` | 0 | per-call delay of mock (to test progress/cancel) |
-| `MCT_MAX_UPLOAD_MB` | 200 | per-jar upload limit |
+| `MCT_MAX_UPLOAD_MB` | 1024 | per-file upload limit |
 | `MCT_CLI_TIMEOUT_MS` / `MCT_API_TIMEOUT_MS` | 180000 / 120000 | per call timeouts |
 | `MCT_CLAUDE_BIN` `MCT_CODEX_BIN` `MCT_GEMINI_BIN` | PATH lookup | override CLI executable (also used by tests with fake CLIs) |
 | `MCT_DEV_ORIGINS` | on | `0` disables allowing Vite `localhost:5173` as Host/Origin |
@@ -41,12 +41,15 @@ src/
     pipeline.ts       prefilter -> TM -> mask -> phase 1 names -> glossary -> phase 2 -> validate/retry -> review
     placeholders.ts validate.ts prompt.ts glossary.ts(vanilla terms) names.ts styleGuide.ts
   jar/                zip.ts (defensive reader), analyze.ts (mod info, lang/.lang/patchouli)
-  mods/registry.ts    uploads on disk + parsed data in memory
+                      vanilla.ts (recognizes untouched vanilla strings by hash)
+  modpack/            analyze.ts (pack layouts, merging), kubejs.ts, snbt.ts (FTB Quests), literals.ts (in-place replacement)
+  mods/registry.ts    uploads on disk + parsed data in memory; a pack also registers the jars inside it
   jobs/manager.ts     Job state, SSE events, cancel, retranslate, entry edit, TM saving
-  export/             packFormats.ts (version table), resourcePack.ts
+  export/             packFormats.ts (version table), resourcePack.ts, overlay.ts (files for the modpack folder)
   db/store.ts         node:sqlite: TM, glossary, settings, mct-ark import/export
   util/               proc.ts (spawn, timeout, abort, process-tree kill), errors.ts
 tests/                vitest
+assets/vanilla_en_us.bin  4-byte hashes of vanilla English strings of 12 versions; rebuild with scripts/vanilla-hashes.mjs
 assets/pack_icon.png  128x128 PNG (re-encoded from the legacy asset, which was a JPEG with a .png name)
 ```
 
@@ -73,6 +76,20 @@ API engines: `anthropic` (SDK, `models.list()`; default `claude-sonnet-5-5`), `o
 - Retry ladder: whole batch -> only the bad items in halves (retry 1) -> each bad item alone (retry 2); the error text is fed back in `<feedback>`. Engine errors (timeouts etc.) retry the same batch with backoff. Auth/missing-binary errors are fatal and fail the job.
 - "Unchanged English" is a soft problem: after 2 retries it becomes `flagged` rather than `failed` (many mods legitimately keep names).
 - Translated results are saved to the TM right after each batch (origin `ai`); `existing` translations are saved as origin `existing`; edits as `human`. TM merge: human > existing > ai, same rank newer wins.
+
+- One request holds strings of one mod; leftovers of small mods share requests. Identical source strings of a job are translated once.
+- Phase 2 also receives item/block names of the other mods in the job (exact case, lowest priority), because quests talk about them.
+
+## Modpacks
+
+Accepted: CurseForge zip (`manifest.json` + overrides), `.mrpack`, or any zip/folder with `mods`/`config`/`kubejs`/`resourcepacks` near its root.
+
+- **Language files** anywhere below `assets/<ns>/lang/` (KubeJS assets, OpenLoader/Paxi, resource packs, also inside nested zips). First source wins: `kubejs/` > `openloader|paxi` > `resourcepacks/` > rest. Without an English file the other languages are not used as a source. Vanilla strings copied into the `minecraft` namespace are dropped.
+- **Pack vs. mod jars** in one job: keys the pack redefines are taken from the pack only; the jar's Korean is reused when the pack kept the English text unchanged. Korean shipped by the pack wins over the jar's.
+- **FTB Quests**: text properties in `quests/**/*.snbt` and `quests/lang/en_us*.snbt`. `{lang.keys}`, `{image:...}` and credit chapters are skipped.
+- **KubeJS**: a tokenizer (scripts are never executed) finds known display calls. `create('id').displayName('X')` becomes a language key in the resource pack; tooltips, `tell`, `Text.*`/`Component.*` literals are replaced in a copy of the script. Concatenated strings are skipped.
+- **External Patchouli books** (`patchouli_books/`): written to `<book>/ko_kr/`.
+- `POST /api/export/overlay` returns everything a resource pack cannot carry, laid out relative to the instance folder. Only the characters of translated literals change.
 
 ## Export
 

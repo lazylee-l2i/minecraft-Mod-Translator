@@ -82,7 +82,7 @@ function hash(s: string): number {
 
 function makeMod(file: { name: string }, seq: number): ModSummary {
   const h = hash(file.name);
-  const base = file.name.replace(/\.jar$/i, '');
+  const base = file.name.replace(/\.(jar|zip|mrpack)$/i, '');
   const entries = 120 + (h % 2400);
   const existing = h % 3 === 0 ? Math.floor(entries * 0.4) : 0;
   const loaders = ['fabric', 'forge', 'neoforge', 'quilt'] as const;
@@ -97,6 +97,7 @@ function makeMod(file: { name: string }, seq: number): ModSummary {
     langFiles: [{ namespace: modId, kind: 'lang', format: 'json', sourceLang: 'en_us', entries, existingTargetEntries: existing }],
     totalEntries: entries,
     existingCoverage: existing / entries,
+    ...(/\.(zip|mrpack)$/i.test(file.name) ? { pack: { format: 'curseforge' as const, mcVersion: '1.20.1', listedMods: 40, bundledMods: 0 } } : {}),
   };
 }
 
@@ -208,6 +209,7 @@ function createJob(req: CreateJobRequest): string {
       options: req.options as JobOptions,
       mods: mods.map((m) => ({ uploadId: m.uploadId, modId: m.modId, name: m.name, total: m.totalEntries, done: 0, failed: 0, status: 'pending' })),
       counts: countStatuses(entries, false),
+      overlayFiles: mods.some((m) => m.pack) ? 2 : 0,
       recentLogs: [],
       startedAt: new Date().toISOString(),
     },
@@ -247,12 +249,16 @@ async function route(url: URL, init: RequestInit = {}): Promise<Response> {
     const mods: ModSummary[] = [];
     const rejected: { fileName: string; reason: string }[] = [];
     for (const f of files) {
-      if (!/\.jar$/i.test(f.name)) rejected.push({ fileName: f.name, reason: '.jar 파일이 아니에요.' });
+      if (!/\.(jar|zip|mrpack)$/i.test(f.name)) rejected.push({ fileName: f.name, reason: '모드나 모드팩 파일이 아니에요.' });
       else if (f.name.startsWith('broken')) rejected.push({ fileName: f.name, reason: '모드 정보를 읽을 수 없는 파일이에요.' });
       else mods.push(makeMod(f, db.seq++));
     }
     db.mods.push(...mods);
     return jsonRes({ mods, rejected });
+  }
+  if (path === '/api/mods' && method === 'DELETE') {
+    db.mods = [];
+    return new Response(null, { status: 204 });
   }
   const modDel = /^\/api\/mods\/([^/]+)$/.exec(path);
   if (modDel && method === 'DELETE') {
@@ -317,6 +323,12 @@ async function route(url: URL, init: RequestInit = {}): Promise<Response> {
     return new Response(new Blob(['PK mock zip']), {
       status: 200,
       headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${req.packName || 'MCT_Korean_Pack'}.zip"` },
+    });
+  }
+  if (path === '/api/export/overlay') {
+    return new Response(new Blob(['PK mock zip']), {
+      status: 200,
+      headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="MCT_Korean_Pack_modpack_files.zip"' },
     });
   }
   if (path === '/api/glossary/builtin') return jsonRes([

@@ -161,7 +161,18 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-
 .dropzone.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
 .dropzone .btn { margin-top: 6px; }
 .summary-line { font-weight: 600; margin: 16px 0 8px; }
+.list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 8px; }
+.list-head .summary-line { margin: 0; }
+.pick-row { justify-content: center; }
 .mod-list { display: grid; gap: 8px; }
+.idle-mods { margin-top: 12px; }
+.idle-mods > summary, .mod-warnings > summary { cursor: pointer; color: var(--ink-2); }
+.idle-mods > summary { padding: 8px 0; }
+.mod-warnings { font-size: 13px; margin-top: 4px; }
+.mod-warnings li { overflow-wrap: anywhere; margin-top: 4px; }
+.overlay-panel { margin-top: 24px; display: grid; gap: 10px; justify-items: start; }
+.plain-list { list-style: disc; padding-left: 20px; color: var(--ink-2); }
+.entry-file { display: block; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
 .mod-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2.4fr) auto; gap: 16px; align-items: center; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .mod-main h3 { font-size: 15px; overflow-wrap: anywhere; }
 .mod-main p { font-size: 13px; overflow-wrap: anywhere; }
@@ -190,7 +201,7 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; accent-
 .phases li.is-current { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .phases li.is-done { color: var(--ink); }
 .phases li.is-done::before { content: '✓ '; color: var(--accent); }
-.job-mods { display: grid; gap: 10px; }
+.job-mods { display: grid; gap: 10px; max-height: 480px; overflow: auto; }
 .job-mods li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
 .job-mod-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .job-mod-head strong { margin-right: auto; }

@@ -34,6 +34,8 @@ export function OptionsScreen({ onStarted, onBack }: { onStarted: () => void; on
   const existing = items.reduce((n, m) => n + Math.round(m.totalEntries * m.existingCoverage), 0);
   const toTranslate = options.mode === 'missing-only' ? total - existing : total;
 
+  const requests = Math.ceil(Math.max(0, toTranslate) / options.batchSize) * (options.reviewPass ? 2 : 1);
+
   return (
     <section aria-labelledby="screen-title">
       <ScreenHead title="번역 방식을 정하세요" lead="처음이라면 기본값 그대로 시작해도 충분해요." />
@@ -57,7 +59,7 @@ export function OptionsScreen({ onStarted, onBack }: { onStarted: () => void; on
             <summary>고급 설정</summary>
             <div className="field-grid">
               <NumberField label="한 번에 보낼 문장 수" hint="너무 크면 AI가 실수하기 쉬워요." value={options.batchSize} min={5} max={200} onChange={(v) => setOptions({ batchSize: v })} />
-              <NumberField label="동시에 처리할 요청 수" hint={provider?.kind === 'cli' ? '구독형 도구는 1을 권장해요.' : '값이 크면 빠르지만 요청 한도에 걸릴 수 있어요.'} value={options.concurrency} min={1} max={16} onChange={(v) => setOptions({ concurrency: v })} />
+              <NumberField label="동시에 처리할 요청 수" hint={provider?.kind === 'cli' ? '구독형 도구는 1을 권장해요.' : '값이 크면 빠르지만 요청 한도에 걸릴 수 있어요.'} value={options.concurrency} min={1} max={8} onChange={(v) => setOptions({ concurrency: v })} />
             </div>
           </details>
         </div>
@@ -68,9 +70,16 @@ export function OptionsScreen({ onStarted, onBack }: { onStarted: () => void; on
             <div><dt>엔진</dt><dd>{provider?.label ?? '선택 안 됨'}</dd></div>
             <div><dt>모드</dt><dd>{nf.format(items.length)}개</dd></div>
             <div><dt>번역할 문장</dt><dd>약 {nf.format(Math.max(0, toTranslate))}개</dd></div>
+            <div><dt>AI 요청</dt><dd>약 {nf.format(requests)}회</dd></div>
             <div><dt>대상 언어</dt><dd>한국어 (ko_kr)</dd></div>
           </dl>
-          <p className="hint">방주에 있는 문장은 AI를 쓰지 않으므로 실제 요청 수는 이보다 적을 수 있어요.</p>
+          <p className="hint">방주에 있거나 겹치는 문장은 AI를 쓰지 않으므로 실제 요청 수는 이보다 적을 수 있어요.</p>
+          {requests >= 100 && (
+            <Notice tone="warn" title="번역할 양이 많아요">
+              {provider?.kind === 'cli' ? '구독 요금제의 사용 한도에 닿을 수 있어요. ' : '사용한 만큼 요금이 나와요. '}
+              도중에 멈춰도 번역한 문장은 방주에 남아서, 다시 시작하면 남은 문장부터 이어져요.
+            </Notice>
+          )}
           {start.isError && <Notice tone="bad" title="번역을 시작하지 못했어요">{errorMessage(start.error)}</Notice>}
           <button className="btn btn-primary btn-wide" disabled={start.isPending || items.length === 0 || !provider} onClick={() => start.mutate()}>
             {start.isPending ? '시작하는 중…' : '번역 시작'}

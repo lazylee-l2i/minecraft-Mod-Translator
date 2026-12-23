@@ -16,3 +16,6 @@ apps/web/screenshots/
 # desktop build
 desktop/app/
 desktop/release/
+
+# modpacks used for local testing
+modpacks/

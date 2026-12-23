@@ -3,9 +3,12 @@
 const PLACEHOLDER_PATTERN = new RegExp(
   [
     String.raw`%(?:\d+\$)?[-+0#,]*\d*(?:\.\d+)?[sdfxXoeEgGcbn%]`, // %s %d %1$s %.2f %%
+    String.raw`[&§]#[0-9a-fA-F]{6}`, // hex colours in quest books
     String.raw`§[0-9a-fk-orx]`, // section-sign colour/format codes
     String.raw`&[0-9a-fk-or]`, // ampersand colour codes
-    String.raw`\{[^{}\s]*\}`, // {0} {name}
+    String.raw`\$\{[^{}\n]*\}`, // ${expression} in scripts
+    String.raw`\{(?:image:[^{}\n]*|[^{}\s]*)\}`, // {0} {name} {image:...}
+    String.raw`#[a-z0-9_.\-]+:[a-z0-9_\/\-]+(?:\.[a-z0-9_\/\-]+)*`, // item tags: #minecraft:logs
     String.raw`<\/?[A-Za-z][^<>]*>`, // <b> </b> <br/>
     String.raw`\\n`, // literal backslash-n
     String.raw`\$\([^)]*\)`, // Patchouli $(...)

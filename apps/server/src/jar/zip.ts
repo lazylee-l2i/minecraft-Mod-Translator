@@ -75,7 +75,7 @@ export class ZipReader {
       const extraLen = b.readUInt16LE(p + 30);
       const commentLen = b.readUInt16LE(p + 32);
       const offset = b.readUInt32LE(p + 42);
-      const name = b.toString('utf8', p + 46, p + 46 + nameLen);
+      const name = b.toString('utf8', p + 46, p + 46 + nameLen).replaceAll('\\', '/'); // some Windows tools write backslashes
       if (isUnsafeEntryName(name)) throw new ZipError(`안전하지 않은 경로가 포함되어 있습니다: ${name.slice(0, 120)}`);
       declared += size;
       if (declared > this.limits.maxTotalUncompressed) throw new ZipError('압축 해제 크기가 허용 한도를 초과합니다(zip bomb 의심).');
@@ -93,10 +93,9 @@ export class ZipReader {
   }
 
   /** Read one entry (fully inflated, capped at maxEntryBytes). */
-  read(name: string): Buffer {
+  read(name: string, cap = this.limits.maxEntryBytes): Buffer {
     const e = this.entries.get(name);
     if (!e) throw new ZipError(`엔트리가 없습니다: ${name}`);
-    const cap = this.limits.maxEntryBytes;
     if (e.size > cap) throw new ZipError(`엔트리가 너무 큽니다: ${name}`);
     const b = this.buf;
     if (e.offset + 30 > b.length || b.readUInt32LE(e.offset) !== 0x04034b50) throw new ZipError('ZIP 로컬 헤더가 손상되었습니다.');

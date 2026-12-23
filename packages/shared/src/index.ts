@@ -57,11 +57,19 @@ export type ModLoader = 'fabric' | 'quilt' | 'forge' | 'neoforge' | 'unknown';
 
 export interface LangFileSummary {
   namespace: string; // assets/<namespace>/...
-  kind: 'lang' | 'patchouli';
-  format: 'json' | 'lang'; // .lang = legacy key=value (<=1.12)
+  kind: 'lang' | 'patchouli' | 'quest' | 'script'; // quest/script: text written directly in FTB Quests / KubeJS files
+  format: 'json' | 'lang' | 'snbt' | 'js'; // .lang = legacy key=value (<=1.12)
   sourceLang: string; // e.g. "en_us"
   entries: number;
   existingTargetEntries: number; // entries already present in target lang (ko_kr)
+}
+
+/** Present when the upload is a modpack (or resource pack) instead of a single mod. */
+export interface PackInfo {
+  format: 'curseforge' | 'modrinth' | 'folder'; // folder: an instance folder or any zip with its files
+  mcVersion?: string;
+  listedMods: number; // mods the pack file only references (they are downloaded by the launcher)
+  bundledMods: number; // mod jars found inside; each one is returned as its own ModSummary
 }
 
 export interface ModSummary {
@@ -75,11 +83,13 @@ export interface ModSummary {
   totalEntries: number;
   existingCoverage: number; // 0..1 share of source keys already in target lang
   warnings?: string[]; // e.g. unparsable lang files that were skipped (added by backend; optional)
+  pack?: PackInfo;
 }
 
-// POST   /api/mods (multipart, field "files", multiple .jar) -> { mods: ModSummary[]; rejected: { fileName: string; reason: string }[] }
+// POST   /api/mods (multipart, field "files", multiple .jar/.zip/.mrpack) -> { mods: ModSummary[]; rejected: { fileName: string; reason: string }[] }
 // GET    /api/mods                  -> ModSummary[]
 // DELETE /api/mods/:uploadId        -> 204
+// DELETE /api/mods                  -> 204 (removes every upload)
 
 // ---------- Jobs ----------
 export interface JobOptions {
@@ -120,6 +130,7 @@ export interface JobState {
   options: JobOptions;
   mods: ModProgress[];
   counts: Record<EntryStatus, number>;
+  overlayFiles: number; // files a resource pack cannot carry (quests, scripts); see /api/export/overlay
   startedAt: string; // ISO
   finishedAt?: string;
   error?: string;
@@ -192,6 +203,8 @@ export interface ExportRequest {
   includeFailed: boolean; // false: failed entries omitted (game falls back to English)
 }
 // POST /api/export/resource-pack body ExportRequest -> application/zip (Content-Disposition attachment)
+// POST /api/export/overlay body { jobId, packName? } -> application/zip with translated quest/script/book files,
+//   laid out relative to the modpack folder. 404 no_overlay when the job has none.
 
 // ---------- Glossary / settings / memory (ark) ----------
 export interface GlossaryTerm {

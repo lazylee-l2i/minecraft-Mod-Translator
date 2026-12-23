@@ -8,9 +8,12 @@ const PLACEHOLDER_RE = new RegExp(
     String.raw`\$\([^()]*\)`, // Patchouli macros $(item), $(l:url)
     String.raw`%%`, // literal percent
     String.raw`%(?:\d+\$)?[-#+0,(]*\d*(?:\.\d+)?[sdfioxXeEgGcbn]`, // %s %d %1$s %.2f
+    String.raw`[&§]#[0-9a-fA-F]{6}`, // hex colours used by quest books
     String.raw`§[0-9a-fk-orxA-FK-ORX]`, // Minecraft formatting codes
     String.raw`(?<![A-Za-z0-9])&[0-9a-fk-orA-FK-OR]`, // &-style codes
-    String.raw`\{[A-Za-z0-9_.:\-]*\}`, // {name} {0}
+    String.raw`\$\{[^{}\n]*\}`, // ${expression} in scripts
+    String.raw`\{(?:image:[^{}\n]*|@[a-z]+|[A-Za-z0-9_.:\-]*)\}`, // {name} {0} {image:...} {@pagebreak}
+    String.raw`#[a-z0-9_.\-]+:[a-z0-9_\/\-]+(?:\.[a-z0-9_\/\-]+)*`, // item tags: #minecraft:logs
     String.raw`<\/?[A-Za-z][^<>\n]*>`, // <b> </b> <color=red>
     String.raw`\\[nrt]`, // literal backslash-n
     String.raw`\r\n|\n|\r|\t`, // real control whitespace

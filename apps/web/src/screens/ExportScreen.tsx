@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, errorMessage, saveBlob } from '../api/client';
+import { useMods } from '../api/queries';
 import { nf } from '../lib/format';
 import { EmptyState, Notice, ScreenHead, Spinner } from '../components/ui';
 
@@ -23,14 +24,20 @@ export function ExportScreen({ jobId, onReview, onRestart }: { jobId: string | n
 function ExportView({ jobId, onReview }: { jobId: string; onReview: () => void }) {
   const job = useQuery({ queryKey: ['job', jobId], queryFn: () => api.job(jobId) });
   const versions = useQuery({ queryKey: ['versions'], queryFn: api.versions });
+  const mods = useMods();
   const [version, setVersion] = useState('');
   const [packFormat, setPackFormat] = useState('');
   const [packName, setPackName] = useState('MCT_Korean_Pack');
   const [includeFailed, setIncludeFailed] = useState(false);
 
+  // a modpack states its Minecraft version, so offer that one first
+  const packVersion = mods.data?.find((m) => m.pack?.mcVersion && job.data?.mods.some((x) => x.uploadId === m.uploadId))?.pack?.mcVersion;
+  const packCount = mods.data?.filter((m) => m.pack && job.data?.mods.some((x) => x.uploadId === m.uploadId)).length ?? 0;
+  const ready = !job.isPending && !mods.isPending;
   useEffect(() => {
-    if (!version && versions.data?.[0]) setVersion(versions.data[0].version);
-  }, [versions.data, version]);
+    if (version || !ready || !versions.data?.[0]) return;
+    setVersion(versions.data.find((v) => v.version === packVersion)?.version ?? versions.data[0].version);
+  }, [versions.data, version, packVersion, ready]);
 
   const chosen = versions.data?.find((v) => v.version === version);
   const custom = version === CUSTOM;
@@ -48,6 +55,8 @@ function ExportView({ jobId, onReview }: { jobId: string; onReview: () => void }
       }),
     onSuccess: saveBlob,
   });
+
+  const overlayMut = useMutation({ mutationFn: () => api.exportOverlay(jobId, packName.trim() || undefined), onSuccess: saveBlob });
 
   const counts = job.data?.counts;
   const failed = counts?.failed ?? 0;
@@ -119,6 +128,25 @@ function ExportView({ jobId, onReview }: { jobId: string; onReview: () => void }
           </button>
         </aside>
       </div>
+
+      {(job.data?.overlayFiles ?? 0) > 0 && (
+        <div className="panel overlay-panel">
+          <h3>모드팩 폴더에 넣을 파일도 있어요</h3>
+          <p>
+            퀘스트, 스크립트(KubeJS), 모드팩 안내서에 직접 적힌 문장은 리소스팩으로 바꿀 수 없어요. 아래 파일을 받아 <strong>mods 폴더가 있는 모드팩 폴더</strong>에 압축을 풀고 덮어쓰면 돼요.
+          </p>
+          <ul className="plain-list">
+            <li>덮어쓰기 전에 원래 config, kubejs 폴더를 복사해 두세요. 모드팩을 업데이트하면 다시 넣어야 해요.</li>
+            {packCount > 1 && <li>모드팩을 {packCount}개 번역했어요. zip 안에 모드팩 이름별 폴더로 나뉘어 있으니 맞는 폴더의 내용을 넣어 주세요.</li>}
+            <li>멀티플레이라면 퀘스트와 서버 스크립트는 서버에도 넣어야 바뀐 글이 보여요.</li>
+          </ul>
+          {overlayMut.isError && <Notice tone="bad" title="만들지 못했어요">{errorMessage(overlayMut.error)}</Notice>}
+          {overlayMut.isSuccess && <Notice tone="good" title="다운로드를 시작했어요">{overlayMut.data.fileName} 파일을 모드팩 폴더에 풀어 주세요.</Notice>}
+          <button className="btn" disabled={overlayMut.isPending} onClick={() => overlayMut.mutate()}>
+            {overlayMut.isPending ? '만드는 중…' : '모드팩 파일 다운로드 (.zip)'}
+          </button>
+        </div>
+      )}
 
       <footer className="screen-foot">
         <button className="btn btn-quiet" onClick={onReview}>이전: 결과 검토</button>

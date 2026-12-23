@@ -67,24 +67,52 @@ export interface GlossaryPair {
   target: string;
   caseSensitive: boolean;
 }
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-/** Compiled matcher: finds which terms occur in a set of source strings. Later layers override earlier ones. */
+const WORD = /[\p{L}\p{N}]+/gu;
+const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+/**
+ * Finds which terms occur in a set of source strings. Terms are indexed by their first word, so a modpack-sized
+ * glossary (tens of thousands of names) costs no more per lookup than a small one.
+ */
 export class GlossaryMatcher {
-  private terms: { pair: GlossaryPair; re: RegExp }[] = [];
-  /** @param layers lowest priority first (builtin, mod, user) */
-  constructor(layers: GlossaryPair[][]) {
+  private index = new Map<string, { pair: GlossaryPair; offset: number }[]>();
+
+  /**
+   * @param layers lowest priority first (builtin, mod, user)
+   * @param base shared matcher below all layers
+   */
+  constructor(layers: GlossaryPair[][], private base?: GlossaryMatcher) {
     const bySource = new Map<string, GlossaryPair>();
     for (const layer of layers) for (const p of layer) bySource.set(p.source.toLowerCase(), p);
     for (const pair of bySource.values()) {
-      const flags = pair.caseSensitive ? 'u' : 'iu';
-      this.terms.push({ pair, re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(pair.source)}(?![\\p{L}\\p{N}])`, flags) });
+      const first = pair.source.match(/[\p{L}\p{N}]+/u);
+      if (!first) continue;
+      const word = first[0].toLowerCase();
+      const list = this.index.get(word);
+      const term = { pair, offset: first.index! };
+      if (list) list.push(term);
+      else this.index.set(word, [term]);
     }
   }
+
+  private collect(texts: string[], out: Map<string, GlossaryPair>): void {
+    this.base?.collect(texts, out);
+    for (const text of texts) {
+      for (const m of text.matchAll(WORD)) {
+        for (const { pair, offset } of this.index.get(m[0].toLowerCase()) ?? []) {
+          const start = m.index - offset;
+          const end = start + pair.source.length;
+          if (start < 0 || (offset > 0 && isWordChar(text[start - 1])) || isWordChar(text[end])) continue;
+          const found = text.slice(start, end);
+          if (pair.caseSensitive ? found === pair.source : found.toLowerCase() === pair.source.toLowerCase()) out.set(pair.source.toLowerCase(), pair);
+        }
+      }
+    }
+  }
+
   find(texts: string[], max = 60): GlossaryPair[] {
-    const hits: GlossaryPair[] = [];
-    for (const t of this.terms) if (texts.some((s) => t.re.test(s))) hits.push(t.pair);
-    return hits.sort((a, b) => b.source.length - a.source.length).slice(0, max);
+    const hits = new Map<string, GlossaryPair>();
+    this.collect(texts, hits);
+    return [...hits.values()].sort((a, b) => b.source.length - a.source.length).slice(0, max);
   }
 }

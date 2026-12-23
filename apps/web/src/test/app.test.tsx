@@ -28,7 +28,7 @@ describe('엔진 화면', () => {
     expect(screen.getByText(/구독 사용량을 사용합니다\. 번역량/)).toBeInTheDocument();
     expect(next).toBeEnabled();
     await user.click(next);
-    expect(await screen.findByRole('heading', { name: '번역할 모드를 올리세요' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '번역할 모드나 모드팩을 올리세요' })).toBeInTheDocument();
   });
 
   it('API 엔진은 키가 있어야 진행할 수 있고, 키를 파일에 저장하지 않는다고 안내한다', async () => {

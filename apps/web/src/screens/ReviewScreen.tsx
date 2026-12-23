@@ -158,7 +158,7 @@ function ReviewView({ jobId, onProgress, onExport }: { jobId: string; onProgress
             <span>모드</span>
             <select value={uploadId} onChange={(e) => { setUploadId(e.target.value); resetPaging(); }}>
               <option value="">전체 모드</option>
-              {job.data?.mods.map((m) => (
+              {job.data?.mods.filter((m) => m.total > 0).map((m) => (
                 <option key={m.uploadId} value={m.uploadId}>{m.name}</option>
               ))}
             </select>
@@ -299,6 +299,7 @@ function EntryRow({ entry, selected, onToggle, editing, onEdit, onCancel, onSave
       </td>
       <td className="col-source" data-label="원문">
         <code className="key">{entry.key}</code>
+        {!/\/lang\/[^/]+$/.test(entry.file) && <span className="entry-file">{entry.file}</span>}
         <div className="text"><HighlightedText text={entry.source} /></div>
       </td>
       <td className="col-target" data-label="번역">

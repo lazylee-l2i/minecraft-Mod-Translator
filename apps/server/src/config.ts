@@ -33,7 +33,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     port: intEnv(env.PORT, 4317, 0, 65535),
     dataDir: env.MCT_DATA_DIR ? path.resolve(env.MCT_DATA_DIR) : path.join(os.homedir(), '.mc-translator'),
     enableMock: env.MCT_ENABLE_MOCK === '1',
-    maxUploadBytes: intEnv(env.MCT_MAX_UPLOAD_MB, 200, 1, 2048) * 1024 * 1024,
+    maxUploadBytes: intEnv(env.MCT_MAX_UPLOAD_MB, 1024, 1, 2047) * 1024 * 1024,
     cliTimeoutMs: intEnv(env.MCT_CLI_TIMEOUT_MS, 180_000, 1000, 3_600_000),
     apiTimeoutMs: intEnv(env.MCT_API_TIMEOUT_MS, 120_000, 1000, 3_600_000),
     bins: {

@@ -5,6 +5,19 @@ import { isNameKey } from '../src/quality/names';
 import { BUILTIN_GLOSSARY, GlossaryMatcher } from '../src/quality/glossary';
 import { buildTranslatePrompt } from '../src/quality/prompt';
 
+describe('modpack placeholders', () => {
+  it('protects quest book and script markup', () => {
+    for (const [text, tokens] of [
+      ['Any #minecraft:logs.', ['#minecraft:logs']],
+      ['Look {image:pack:textures/a.png width:100 height:50 align:center} here', ['{image:pack:textures/a.png width:100 height:50 align:center}']],
+      ['{@pagebreak}', ['{@pagebreak}']],
+      ['Mode: ${state.name}!', ['${state.name}']],
+      ['&#ff8800Orange &lBold', ['&#ff8800', '&l']],
+      ['Issue #12: fix', []],
+    ] as [string, string[]][]) expect(mask(text).tokens, text).toEqual(tokens);
+  });
+});
+
 describe('placeholder masking', () => {
   const samples = [
     'Deals %s damage to %1$s and %.2f%% more (%d)',

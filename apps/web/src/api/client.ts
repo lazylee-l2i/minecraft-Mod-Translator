@@ -15,6 +15,7 @@ import type {
   RetranslateRequest,
   Settings,
 } from '@mct/shared';
+import { chunkFiles } from '../lib/pickFiles';
 
 export class ApiRequestError extends Error {
   readonly code: string;
@@ -72,6 +73,11 @@ export interface EntryQuery {
   limit: number;
 }
 
+export interface UploadResult {
+  mods: ModSummary[];
+  rejected: { fileName: string; reason: string }[];
+}
+
 export interface DownloadResult {
   blob: Blob;
   fileName: string;
@@ -98,14 +104,22 @@ export const api = {
   testProvider: (cfg: ProviderConfig) => json<ProviderTestResult>('/api/providers/test', jsonBody('POST', cfg)),
 
   mods: () => json<ModSummary[]>('/api/mods'),
-  uploadMods: (files: File[]) => {
-    const form = new FormData();
-    for (const f of files) form.append('files', f);
-    return json<{ mods: ModSummary[]; rejected: { fileName: string; reason: string }[] }>('/api/mods', {
-      method: 'POST',
-      body: form,
-    });
+  /** Uploads in several requests; `onProgress` receives the number of files sent so far. */
+  uploadMods: async (files: File[], onProgress?: (done: number) => void): Promise<UploadResult> => {
+    const all: UploadResult = { mods: [], rejected: [] };
+    let done = 0;
+    for (const chunk of chunkFiles(files)) {
+      const form = new FormData();
+      for (const f of chunk) form.append('files', f);
+      const r = await json<UploadResult>('/api/mods', { method: 'POST', body: form });
+      all.mods.push(...r.mods);
+      all.rejected.push(...r.rejected);
+      done += chunk.length;
+      onProgress?.(done);
+    }
+    return all;
   },
+  clearMods: () => json<void>('/api/mods', { method: 'DELETE' }),
   removeMod: (uploadId: string) => json<void>(`/api/mods/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }),
 
   createJob: (req: CreateJobRequest) => json<{ jobId: string }>('/api/jobs', jsonBody('POST', req)),
@@ -128,6 +142,9 @@ export const api = {
   versions: () => json<McVersion[]>('/api/versions'),
   exportPack: (req: ExportRequest) =>
     download('/api/export/resource-pack', jsonBody('POST', req), `${req.packName || 'MCT_Korean_Pack'}.zip`),
+
+  exportOverlay: (jobId: string, packName?: string) =>
+    download('/api/export/overlay', jsonBody('POST', { jobId, packName }), 'modpack_files.zip'),
 
   glossary: () => json<GlossaryTerm[]>('/api/glossary'),
   saveGlossary: (terms: GlossaryTerm[]) => json<GlossaryTerm[]>('/api/glossary', jsonBody('PUT', terms)),

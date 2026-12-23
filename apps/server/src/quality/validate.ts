@@ -73,5 +73,7 @@ export function validateTranslation(inp: ValidateInput): Verdict {
   }
   if (raw.length > inp.maskedSource.length * 8 + 80) soft.push('번역이 원문보다 비정상적으로 김');
 
-  return { hard, soft, target: unmask(raw, inp.tokens) };
+  // spaces around a string separate it from what the game puts next to it ("Speed: "); models tend to drop them
+  const [lead, trail] = [/^ */.exec(inp.maskedSource)![0], / *$/.exec(inp.maskedSource)![0]];
+  return { hard, soft, target: unmask(lead + raw.replace(/^ +| +$/g, '') + trail, inp.tokens) };
 }

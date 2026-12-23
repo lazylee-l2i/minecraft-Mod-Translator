@@ -7,7 +7,7 @@ import type { Store } from '../db/store';
 import { BUILTIN_GLOSSARY } from '../quality/glossary';
 import { runPipeline, type PipelineEntry } from '../quality/pipeline';
 import { placeholderSignature } from '../quality/placeholders';
-import type { LangFileData } from '../jar/analyze';
+import type { LangFileData, ModData } from '../jar/analyze';
 import type { ModRegistry } from '../mods/registry';
 import type { ProviderRegistry } from '../providers/registry';
 import type { TranslationProvider } from '../providers/types';
@@ -47,6 +47,7 @@ export class Job {
   entries: JobEntry[] = [];
   byRef = new Map<string, JobEntry>();
   mods: ModRun[] = [];
+  overlayFiles = 0;
   logs: JobEvent[] = [];
   listeners = new Set<(ev: JobEvent) => void>();
   controller = new AbortController();
@@ -83,6 +84,7 @@ export class Job {
       options: this.options,
       mods: this.mods.map((m) => this.modProgress(m)),
       counts: this.counts(),
+      overlayFiles: this.overlayFiles,
       startedAt: this.startedAt,
       ...(this.finishedAt ? { finishedAt: this.finishedAt } : {}),
       ...(this.error ? { error: this.error } : {}),
@@ -106,20 +108,19 @@ export class Job {
 
   /** Re-count changed entries into per-mod counters and publish progress. */
   touch(changed: JobEntry[]): void {
-    const mods = new Set<string>();
+    const byId = new Map(this.mods.map((m) => [m.uploadId, m]));
+    const mods = new Set<ModRun>();
     for (const e of changed) {
-      if (e.counted === e.status) continue;
-      const m = this.mods.find((x) => x.uploadId === e.uploadId);
-      if (!m) continue;
+      const m = byId.get(e.uploadId);
+      if (!m || e.counted === e.status) continue;
       m.counts[e.counted]--;
       m.counts[e.status]++;
       e.counted = e.status;
-      mods.add(m.uploadId);
+      mods.add(m);
     }
-    for (const id of mods) {
-      const m = this.mods.find((x) => x.uploadId === id)!;
+    for (const m of mods) {
       const p = this.modProgress(m);
-      this.emit({ type: 'progress', uploadId: id, done: p.done, total: p.total, failed: p.failed });
+      this.emit({ type: 'progress', uploadId: m.uploadId, done: p.done, total: p.total, failed: p.failed });
     }
   }
 
@@ -139,6 +140,23 @@ export class Job {
       source: e.source, target: e.target, status: e.status, issues: e.issues,
     };
   }
+}
+
+/** Translations found in the uploaded mods, for the keys a modpack redefines. */
+function modTranslations(uploads: ModData[], wanted: Map<string, Set<string>>): Map<string, { source: string; target: string }> {
+  const out = new Map<string, { source: string; target: string }>();
+  for (const m of uploads) {
+    if (m.packExisting) continue;
+    for (const f of m.files) {
+      const keys = f.kind === 'lang' ? wanted.get(f.namespace) : undefined;
+      if (!keys) continue;
+      for (const [k, source] of f.entries) {
+        const target = f.existing.get(k);
+        if (target !== undefined && keys.has(k)) out.set(`${f.namespace}\u0000${k}`, { source, target });
+      }
+    }
+  }
+  return out;
 }
 
 const MAX_JOBS = 20;
@@ -170,13 +188,37 @@ export class JobManager {
     const target = input.options.targetLang.toLowerCase();
     const job = new Job(input.provider, { ...input.options, targetLang: target }, target);
 
-    for (const uploadId of input.uploadIds) {
-      const mod = this.mods.get(uploadId, target);
-      if (!mod) throw new HttpError(404, 'mod_not_found', `업로드를 찾을 수 없습니다: ${uploadId}`);
+    const uploads = [...new Set(input.uploadIds)].map((id) => {
+      const mod = this.mods.get(id, target);
+      if (!mod) throw new HttpError(404, 'mod_not_found', `업로드를 찾을 수 없습니다: ${id}`);
+      return mod;
+    });
+    // Modpacks first: what a pack says about a mod wins over the mod's own files, as it does in the game.
+    uploads.sort((a, b) => Number(!!b.packExisting) - Number(!!a.packExisting));
+    const packKeys = new Map<string, Set<string>>();
+    const packExisting = new Map<string, Map<string, string>>();
+    for (const m of uploads) {
+      if (!m.packExisting) continue;
+      for (const f of m.files) if (f.kind === 'lang') packKeys.set(f.namespace, new Set([...(packKeys.get(f.namespace) ?? []), ...f.entries.keys()]));
+      for (const [ns, map] of m.packExisting) packExisting.set(ns, new Map([...map, ...(packExisting.get(ns) ?? [])]));
+    }
+    const fromMods = packKeys.size ? modTranslations(uploads, packKeys) : undefined;
+
+    for (const mod of uploads) {
+      const { uploadId } = mod;
       const run: ModRun = { uploadId, modId: mod.modId, name: mod.name, total: 0, counts: emptyCounts(), cancelled: false };
       for (const f of mod.files) {
+        if (f.overlay) job.overlayFiles++;
         for (const [key, source] of f.entries) {
-          const existing = f.existing.get(key);
+          let existing = f.existing.get(key);
+          if (f.kind === 'lang' && mod.packExisting) {
+            // the pack repeats a mod's text unchanged: the mod's own translation still fits
+            const own = fromMods?.get(`${f.namespace}\u0000${key}`);
+            if (existing === undefined && own?.source === source) existing = own.target;
+          } else if (f.kind === 'lang') {
+            if (packKeys.get(f.namespace)?.has(key)) continue;
+            existing = packExisting.get(f.namespace)?.get(key) ?? existing;
+          }
           const e: JobEntry = {
             id: refOf(uploadId, f.path, key),
             groupId: `${uploadId}\u0000${f.path}`,

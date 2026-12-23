@@ -34,6 +34,7 @@ describe('job events', () => {
     options: { targetLang: 'ko_kr', mode: 'all', useMemory: true, twoPhase: true, reviewPass: false, batchSize: 40, concurrency: 1 },
     mods: [{ uploadId: 'a', modId: 'a', name: 'A', total: 10, done: 0, failed: 0, status: 'pending' }],
     counts: { pending: 10, translated: 0, memory: 0, existing: 0, human: 0, flagged: 0, failed: 0, skipped: 0 },
+    overlayFiles: 0,
     recentLogs: [],
     startedAt: '2026-01-01T00:00:00Z',
   };

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { EntryStatus, ProviderTestResult } from '@mct/shared';
 import { loadConfig, type AppConfig } from './config';
 import { Store } from './db/store';
+import { buildOverlay } from './export/overlay';
 import { buildResourcePack, sanitizePackName } from './export/resourcePack';
 import { listVersions } from './export/packFormats';
 import { JobManager } from './jobs/manager';
@@ -30,7 +31,7 @@ const ProviderCfg = z.object({
 });
 
 const JobBody = z.object({
-  uploadIds: z.array(z.string().min(1).max(64)).min(1).max(100),
+  uploadIds: z.array(z.string().min(1).max(64)).min(1).max(3000),
   provider: ProviderCfg,
   options: z.object({
     targetLang: z.string().regex(/^[A-Za-z]{2,3}_[A-Za-z0-9]{2,4}$/),
@@ -161,33 +162,37 @@ export async function buildApp(overrides: Partial<AppConfig> = {}, opts: { logge
 
   // ---------- mods ----------
   app.post('/api/mods', async (req) => {
-    const accepted: ReturnType<ModRegistry['register']>[] = [];
+    const accepted: ReturnType<ModRegistry['register']> = [];
     const rejected: { fileName: string; reason: string }[] = [];
     for await (const part of req.parts()) {
       if (part.type !== 'file') continue;
       const fileName = (part.filename || 'unknown.jar').replace(/^.*[\\/]/, '').slice(0, 200);
-      if (part.fieldname !== 'files' || !/\.jar$/i.test(fileName)) {
+      if (part.fieldname !== 'files' || !/\.(jar|zip|mrpack)$/i.test(fileName)) {
         part.file.resume();
-        rejected.push({ fileName, reason: part.fieldname !== 'files' ? '필드 이름은 files여야 합니다.' : '.jar 파일만 업로드할 수 있습니다.' });
+        rejected.push({ fileName, reason: part.fieldname !== 'files' ? '필드 이름은 files여야 합니다.' : '모드(.jar)나 모드팩(.zip, .mrpack) 파일만 올릴 수 있습니다.' });
         continue;
       }
-      const { uploadId, jarPath } = mods.newUploadPath();
+      const { uploadId, filePath } = mods.newUploadPath();
       try {
-        await pipeline(part.file, fs.createWriteStream(jarPath));
+        await pipeline(part.file, fs.createWriteStream(filePath));
         if (part.file.truncated) {
-          fs.rmSync(jarPath, { force: true });
+          fs.rmSync(filePath, { force: true });
           rejected.push({ fileName, reason: `파일이 너무 큽니다(최대 ${Math.round(cfg.maxUploadBytes / 1048576)}MB).` });
           continue;
         }
-        accepted.push(mods.register(uploadId, jarPath, fileName));
+        accepted.push(...mods.register(uploadId, filePath, fileName));
       } catch (e) {
-        fs.rmSync(jarPath, { force: true });
+        fs.rmSync(filePath, { force: true });
         rejected.push({ fileName, reason: (e as Error).message });
       }
     }
     return { mods: accepted, rejected };
   });
   app.get('/api/mods', async () => mods.list());
+  app.delete('/api/mods', async (_req, reply) => {
+    for (const m of mods.list()) mods.remove(m.uploadId);
+    return reply.code(204).send();
+  });
   app.delete<{ Params: { uploadId: string } }>('/api/mods/:uploadId', async (req, reply) => {
     if (!mods.remove(req.params.uploadId)) throw new HttpError(404, 'mod_not_found', '업로드를 찾을 수 없습니다.');
     return reply.code(204).send();
@@ -262,6 +267,15 @@ export async function buildApp(overrides: Partial<AppConfig> = {}, opts: { logge
     return reply
       .header('Content-Type', 'application/zip')
       .header('Content-Disposition', `attachment; filename="${sanitizePackName(b.packName)}.zip"`)
+      .send(zip);
+  });
+
+  app.post('/api/export/overlay', async (req, reply) => {
+    const b = z.object({ jobId: z.string().max(64), packName: z.string().max(100).optional() }).parse(req.body);
+    const zip = buildOverlay(jobs.get(b.jobId));
+    return reply
+      .header('Content-Type', 'application/zip')
+      .header('Content-Disposition', `attachment; filename="${sanitizePackName(b.packName)}_modpack_files.zip"`)
       .send(zip);
   });
 

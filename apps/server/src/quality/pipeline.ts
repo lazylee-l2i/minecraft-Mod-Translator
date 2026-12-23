@@ -15,7 +15,7 @@ import { parseJsonObject, validateTranslation } from './validate';
 
 export interface PipelineEntry {
   id: string; // unique within the job
-  /** entries of one batch must share a group (one lang file) so keys are unique */
+  /** one source file; entries of a file stay together when batches are built */
   groupId: string;
   modKey: string; // upload id; glossary scope
   modName: string;
@@ -106,31 +106,66 @@ async function pool<T>(items: T[], concurrency: number, signal: AbortSignal, fn:
   if (signal.aborted) throw abortError();
 }
 
+/**
+ * One request = strings of one mod, files kept together. Leftovers of small mods share a request: a modpack has
+ * hundreds of mods with a handful of strings each, and every CLI call has a fixed cost.
+ */
 export function makeBatches(entries: PipelineEntry[], batchSize: number): PipelineEntry[][] {
-  const groups = new Map<string, PipelineEntry[]>();
+  const mods = new Map<string, PipelineEntry[]>();
   for (const e of entries) {
-    const g = groups.get(e.groupId);
+    const id = `${e.sourceLang}\u0000${e.modKey}`;
+    const g = mods.get(id);
     if (g) g.push(e);
-    else groups.set(e.groupId, [e]);
+    else mods.set(id, [e]);
   }
-  const batches: PipelineEntry[][] = [];
-  for (const list of groups.values()) {
+  const full: PipelineEntry[][] = [];
+  const small: PipelineEntry[][] = [];
+  const cmp = new Intl.Collator('en', { numeric: true }).compare; // desc.2 before desc.10: long texts keep their order
+  for (const list of mods.values()) {
     // same-prefix keys end up adjacent: item.x and item.x.tooltip travel together
-    const sorted = list.slice().sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    const sorted = list.slice().sort((a, b) => cmp(a.groupId, b.groupId) || cmp(a.key, b.key));
     let cur: PipelineEntry[] = [];
     let chars = 0;
     for (const e of sorted) {
       if (cur.length > 0 && (cur.length >= batchSize || chars + e.source.length > MAX_BATCH_CHARS)) {
-        batches.push(cur);
+        full.push(cur);
         cur = [];
         chars = 0;
       }
       cur.push(e);
       chars += e.source.length;
     }
-    if (cur.length) batches.push(cur);
+    if (cur.length) (cur.length * 2 <= batchSize ? small : full).push(cur);
   }
-  return batches;
+  const size = (b: PipelineEntry[]) => b.reduce((n, e) => n + e.source.length, 0);
+  const shared: PipelineEntry[][] = [];
+  for (const b of small) {
+    const last = shared[shared.length - 1];
+    if (last && last[0]!.sourceLang === b[0]!.sourceLang && last.length + b.length <= batchSize && size(last) + size(b) <= MAX_BATCH_CHARS) last.push(...b);
+    else shared.push(b.slice());
+  }
+  return [...full, ...shared];
+}
+
+/** Keys shown to the engine: the real key, made unique when several files in the batch use the same one. */
+export function promptKeys(items: PipelineEntry[]): Map<string, string> {
+  const count = new Map<string, number>();
+  for (const e of items) count.set(e.key, (count.get(e.key) ?? 0) + 1);
+  const used = new Set<string>();
+  const out = new Map<string, string>();
+  for (const e of items) {
+    let k = e.key;
+    if (count.get(k)! > 1) k = `${e.groupId.replace(/^.*[\\/\u0000]/, '').replace(/\.\w+$/, '')}/${k}`;
+    for (let n = 2, base = k; used.has(k); n++) k = `${base}#${n}`;
+    used.add(k);
+    out.set(e.id, k);
+  }
+  return out;
+}
+
+function modLabel(items: PipelineEntry[], pick: (e: PipelineEntry) => string): string {
+  const names = [...new Set(items.map(pick))];
+  return names.length > 8 ? `${names.slice(0, 8).join(', ')}, ...` : names.join(', ');
 }
 
 export async function runPipeline(entries: PipelineEntry[], opts: Options, deps: PipelineDeps): Promise<void> {
@@ -169,11 +204,13 @@ export async function runPipeline(entries: PipelineEntry[], opts: Options, deps:
   let remaining = todo;
   if (opts.useMemory && deps.memoryLookup) {
     remaining = [];
+    // translations shipped by the uploaded mods help the other mods of this job right away
+    const shipped = new Map(settled.map((e) => [`${e.sourceLang}\u0000${e.source}`, e.target!]));
     for (const e of todo) {
-      const hit = deps.memoryLookup(e.sourceLang, opts.targetLang, e.source);
-      if (hit && placeholderSignature(e.source) === placeholderSignature(hit.target)) {
+      const target = deps.memoryLookup(e.sourceLang, opts.targetLang, e.source)?.target ?? shipped.get(`${e.sourceLang}\u0000${e.source}`);
+      if (target !== undefined && placeholderSignature(e.source) === placeholderSignature(target)) {
         e.status = 'memory';
-        e.target = hit.target;
+        e.target = target;
         e.issues = [];
         changed.push(e);
       } else remaining.push(e);
@@ -183,25 +220,45 @@ export async function runPipeline(entries: PipelineEntry[], opts: Options, deps:
   if (settled.length) deps.onSettled?.(settled);
   log('info', `사전 필터: 번역 대상 ${remaining.length}개 (건너뜀/기존/메모리 ${changed.length}개)`);
 
+  // ---- identical strings are translated once and shared ----
+  const isName = (e: PipelineEntry) => opts.twoPhase && isNameKey(e.key, e.source);
+  const leaders = new Map<string, PipelineEntry>();
+  const copies = new Map<string, PipelineEntry[]>();
+  for (const e of [...remaining.filter(isName), ...remaining.filter((e) => !isName(e))]) {
+    const id = `${e.sourceLang}\u0000${e.source}`;
+    const leader = leaders.get(id);
+    if (!leader) leaders.set(id, e);
+    else copies.set(leader.id, [...(copies.get(leader.id) ?? []), e]);
+  }
+  const unique = [...leaders.values()];
+  if (unique.length < remaining.length) log('info', `같은 문장 ${remaining.length - unique.length}개는 한 번만 번역해 함께 씁니다.`);
+
   // ---- 3/4. phases ----
-  const names = opts.twoPhase ? remaining.filter((e) => isNameKey(e.key, e.source)) : [];
-  const texts = opts.twoPhase ? remaining.filter((e) => !isNameKey(e.key, e.source)) : remaining;
-  const runCtx = { opts, deps, masks, produced };
+  const names = unique.filter(isName);
+  const texts = unique.filter((e) => !isName(e));
+  const runCtx: RunCtx = { opts, deps, masks, produced, copies };
 
   if (names.length) {
     deps.onPhase?.('names');
-    log('info', `1단계: 이름 ${names.length}개 번역`);
-    await runBatches(names, runCtx, () => new GlossaryMatcher([deps.builtinGlossary, deps.userGlossary]));
+    const batches = makeBatches(names, opts.batchSize);
+    log('info', `1단계: 이름 ${names.length}개 번역 (요청 ${batches.length}회)`);
+    const matcher = new GlossaryMatcher([deps.builtinGlossary, deps.userGlossary]);
+    await runBatches(batches, runCtx, () => matcher);
   }
   if (texts.length) {
     deps.onPhase?.('texts');
-    log('info', `${opts.twoPhase ? '2단계: ' : ''}본문 ${texts.length}개 번역`);
+    const batches = makeBatches(texts, opts.batchSize);
+    log('info', `${opts.twoPhase ? '2단계: ' : ''}본문 ${texts.length}개 번역 (요청 ${batches.length}회)`);
+    const byMod = buildModGlossaries(entries);
+    const base = new GlossaryMatcher([crossModGlossary(byMod), deps.builtinGlossary]);
     const matchers = new Map<string, GlossaryMatcher>();
-    await runBatches(texts, runCtx, (modKey) => {
-      let m = matchers.get(modKey);
+    await runBatches(batches, runCtx, (batch) => {
+      const mods = [...new Set(batch.map((e) => e.modKey))];
+      const id = mods.join('\u0000');
+      let m = matchers.get(id);
       if (!m) {
-        m = new GlossaryMatcher([deps.builtinGlossary, buildModGlossary(entries, modKey), deps.userGlossary]);
-        matchers.set(modKey, m);
+        m = new GlossaryMatcher([...mods.map((k) => byMod.get(k) ?? []), deps.userGlossary], base);
+        matchers.set(id, m);
       }
       return m;
     });
@@ -219,20 +276,40 @@ export async function runPipeline(entries: PipelineEntry[], opts: Options, deps:
   deps.onPhase?.('done');
 }
 
-/** Phase-1 results become the mod glossary injected into phase 2 prompts. */
-export function buildModGlossary(entries: PipelineEntry[], modKey: string): GlossaryPair[] {
-  const out: GlossaryPair[] = [];
+/** Phase-1 results become the glossary of their mod, injected into phase 2 prompts. */
+export function buildModGlossaries(entries: PipelineEntry[]): Map<string, GlossaryPair[]> {
+  const out = new Map<string, GlossaryPair[]>();
   const seen = new Set<string>();
   for (const e of entries) {
-    if (e.modKey !== modKey || !e.target) continue;
-    if (!['translated', 'memory', 'human', 'existing'].includes(e.status)) continue;
+    if (!e.target || !['translated', 'memory', 'human', 'existing'].includes(e.status)) continue;
     if (!isNameKey(e.key, e.source)) continue;
     const src = e.source.trim();
-    if (mask(src).tokens.length > 0 || seen.has(src.toLowerCase())) continue;
-    seen.add(src.toLowerCase());
-    out.push({ source: src, target: e.target.trim(), caseSensitive: false });
+    const id = `${e.modKey}\u0000${src.toLowerCase()}`;
+    if (seen.has(id) || mask(src).tokens.length > 0) continue;
+    seen.add(id);
+    const list = out.get(e.modKey) ?? [];
+    list.push({ source: src, target: e.target.trim(), caseSensitive: false });
+    out.set(e.modKey, list);
   }
   return out;
+}
+
+/**
+ * Names of every mod in the job, for texts that mention other mods' items (quests above all). Matched with exact
+ * case; single words that mods translate differently ("Light") are too ambiguous to help.
+ */
+export function crossModGlossary(byMod: Map<string, GlossaryPair[]>): GlossaryPair[] {
+  if (byMod.size < 2) return [];
+  const terms = new Map<string, GlossaryPair | null>();
+  for (const list of byMod.values()) {
+    for (const p of list) {
+      if (p.source.length < 4 || !/^\p{Lu}/u.test(p.source)) continue;
+      const known = terms.get(p.source);
+      if (known === undefined) terms.set(p.source, { ...p, caseSensitive: true });
+      else if (known && known.target !== p.target && !/\s/.test(p.source)) terms.set(p.source, null);
+    }
+  }
+  return [...terms.values()].filter((p): p is GlossaryPair => p !== null);
 }
 
 interface RunCtx {
@@ -240,15 +317,32 @@ interface RunCtx {
   deps: PipelineDeps;
   masks: Map<string, Masks>;
   produced: Set<string>;
+  /** leader id -> entries with exactly the same source text */
+  copies: Map<string, PipelineEntry[]>;
 }
 
-async function runBatches(list: PipelineEntry[], ctx: RunCtx, matcherFor: (modKey: string) => GlossaryMatcher): Promise<void> {
-  const batches = makeBatches(list, ctx.opts.batchSize);
+/** Hand the result of each entry to its copies; returns everything that changed. */
+function share(list: PipelineEntry[], ctx: RunCtx): PipelineEntry[] {
+  const out = [...list];
+  for (const e of list) {
+    if (e.status === 'pending') continue;
+    for (const c of ctx.copies.get(e.id) ?? []) {
+      c.status = e.status;
+      c.target = e.target;
+      c.issues = [...e.issues];
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+async function runBatches(batches: PipelineEntry[][], ctx: RunCtx, matcherFor: (batch: PipelineEntry[]) => GlossaryMatcher): Promise<void> {
   await pool(batches, ctx.opts.concurrency, ctx.deps.signal, async (batch) => {
-    const matcher = matcherFor(batch[0]!.modKey);
+    const matcher = matcherFor(batch);
     const finished: PipelineEntry[] = [];
     await solve(batch, 0, undefined, ctx, matcher, finished);
-    ctx.deps.onEntries?.(batch);
+    const changed = share(batch, ctx);
+    ctx.deps.onEntries?.(changed);
     const good = finished.filter((e) => e.status === 'translated');
     if (good.length) ctx.deps.onSettled?.(good);
   });
@@ -266,18 +360,19 @@ async function attempt(
   feedback: Record<string, string[]> | undefined,
 ): Promise<Attempt> {
   const first = items[0]!;
+  const keys = promptKeys(items);
   const maskedItems: Record<string, string> = {};
-  for (const e of items) maskedItems[e.key] = ctx.masks.get(e.id)!.masked;
+  for (const e of items) maskedItems[keys.get(e.id)!] = ctx.masks.get(e.id)!.masked;
   const glossary = matcher.find(items.map((e) => e.source));
   const prompt = buildTranslatePrompt({
-    modName: first.modName,
-    modId: first.modId,
+    modName: modLabel(items, (e) => e.modName),
+    modId: modLabel(items, (e) => e.modId),
     sourceLang: first.sourceLang,
     targetLang: ctx.opts.targetLang,
     styleGuide: ctx.deps.styleGuide,
     glossary: glossary.map((g) => ({ source: g.source, target: g.target })),
     items: maskedItems,
-    feedback,
+    ...(feedback ? { feedback: Object.fromEntries(items.filter((e) => feedback[e.id]).map((e) => [keys.get(e.id)!, feedback[e.id]!])) } : {}),
   });
 
   let text: string;
@@ -295,11 +390,12 @@ async function attempt(
     for (const e of items) out.set(e.id, { hard: [parsed.error], soft: [] });
     return { items: out };
   }
-  const known = new Set(items.map((e) => e.key));
+  const known = new Set(keys.values());
   const extra = Object.keys(parsed.value).filter((k) => !known.has(k));
   if (extra.length) ctx.deps.onLog?.('warn', `응답에 요청하지 않은 키 ${extra.length}개가 있어 무시했습니다.`);
   for (const e of items) {
-    if (!Object.prototype.hasOwnProperty.call(parsed.value, e.key)) {
+    const key = keys.get(e.id)!;
+    if (!Object.prototype.hasOwnProperty.call(parsed.value, key)) {
       out.set(e.id, { hard: ['응답에 이 키가 없음'], soft: [] });
       continue;
     }
@@ -307,7 +403,7 @@ async function attempt(
     out.set(
       e.id,
       validateTranslation({
-        value: parsed.value[e.key],
+        value: parsed.value[key],
         maskedSource: m.masked,
         tokens: m.tokens,
         targetLang: ctx.opts.targetLang,
@@ -318,6 +414,7 @@ async function attempt(
 }
 
 /**
+ * `feedback`: entry id -> problems of the previous attempt.
  * level 0: whole batch. level 1: retry only the bad items, batch halved. level 2: retry each bad item alone.
  * Final failure => `failed` (never the source text silently).
  */
@@ -363,7 +460,7 @@ async function solve(
       markFailed(e, shown(ctx, e, v.hard), finished);
     } else {
       bad.push(e);
-      fb[e.key] = [...v.hard, ...v.soft];
+      fb[e.id] = [...v.hard, ...v.soft];
     }
   }
   if (bad.length === 0) return;
@@ -377,7 +474,7 @@ async function solve(
         : bad.map((e) => [e]);
   for (const g of groups) {
     const gfb: Record<string, string[]> = {};
-    for (const e of g) gfb[e.key] = fb[e.key]!;
+    for (const e of g) gfb[e.id] = fb[e.id]!;
     await solve(g, level + 1, gfb, ctx, matcher, finished);
   }
 }
@@ -400,14 +497,15 @@ async function reviewEntries(list: PipelineEntry[], ctx: RunCtx): Promise<void> 
   const batches = makeBatches(list, size);
   await pool(batches, ctx.opts.concurrency, ctx.deps.signal, async (batch) => {
     const first = batch[0]!;
+    const keys = promptKeys(batch);
     const items: Record<string, { source: string; target: string }> = {};
     for (const e of batch) {
-      items[e.key] = { source: e.source, target: e.target ?? '' };
+      items[keys.get(e.id)!] = { source: e.source, target: e.target ?? '' };
     }
     let text: string;
     try {
       text = await ctx.deps.llm(
-        buildReviewPrompt({ modName: first.modName, sourceLang: first.sourceLang, targetLang: ctx.opts.targetLang, items }),
+        buildReviewPrompt({ modName: modLabel(batch, (e) => e.modName), sourceLang: first.sourceLang, targetLang: ctx.opts.targetLang, items }),
         ctx.deps.signal,
       );
     } catch (e) {
@@ -422,13 +520,14 @@ async function reviewEntries(list: PipelineEntry[], ctx: RunCtx): Promise<void> 
     }
     const flagged: PipelineEntry[] = [];
     for (const e of batch) {
-      const v = parsed.value[e.key];
+      const v = parsed.value[keys.get(e.id)!];
       if (typeof v === 'string' && v.trim() && v.trim().toUpperCase() !== 'OK') {
         e.status = 'flagged';
         e.issues = [...e.issues, `검수: ${humanizeIssue(v.trim().slice(0, 200), ctx.masks.get(e.id)?.tokens ?? [])}`];
         flagged.push(e);
       }
     }
-    if (flagged.length) ctx.deps.onEntries?.(flagged);
+    const changed = share(flagged, ctx);
+    if (changed.length) ctx.deps.onEntries?.(changed);
   });
 }

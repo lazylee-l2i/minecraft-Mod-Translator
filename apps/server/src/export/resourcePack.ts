@@ -3,7 +3,7 @@ import path from 'node:path';
 import { zipSync } from 'fflate';
 import type { ExportRequest } from '@mct/shared';
 import type { Job, JobEntry } from '../jobs/manager';
-import { setByPath } from '../jar/analyze';
+import { setByPath, type LangFileData } from '../jar/analyze';
 import { HttpError } from '../util/errors';
 import { buildPackMeta, findVersion, legacyLangUppercase } from './packFormats';
 
@@ -24,6 +24,19 @@ const enc = (s: string) => new TextEncoder().encode(s);
 
 function toLangFile(map: Map<string, string>): string {
   return [...map].map(([k, v]) => `${k}=${v.replace(/\r?\n/g, '\\n')}`).join('\n') + '\n';
+}
+
+/** What an entry contributes to an export; undefined = leave it out (the game falls back to English). */
+export function exportValue(e: JobEntry, includeFailed: boolean): string | undefined {
+  if (GOOD.has(e.status) && e.target) return e.target;
+  return e.status === 'skipped' || (e.status === 'failed' && includeFailed) ? e.source : undefined;
+}
+
+/** A book page: the English document with the mod's own translation as the starting point. */
+export function bookSlot(data: LangFileData): { data: LangFileData; doc: unknown } {
+  const doc = structuredClone(data.raw);
+  for (const [k, v] of data.existing) setByPath(doc, k, v);
+  return { data, doc };
 }
 
 export function buildResourcePack(job: Job, req: Pick<ExportRequest, 'mcVersion' | 'packFormat' | 'packName' | 'includeFailed'>): Buffer {
@@ -47,29 +60,26 @@ export function buildResourcePack(job: Job, req: Pick<ExportRequest, 'mcVersion'
 
   // group translated values by output file; existing translations of the mod are the base (merge)
   const lang = new Map<string, { ns: string; map: Map<string, string> }>(); // key: target path (before legacy conversion)
-  const patch = new Map<string, { data: JobEntry['fileData']; doc: unknown }>();
+  const patch = new Map<string, { data: LangFileData; doc: unknown }>();
 
+  // several uploads can feed the same output file (a mod and the modpack that adjusts it): merge first, then translate
+  const sources = new Set(job.entries.map((e) => e.fileData).filter((f) => !f.overlay));
+  for (const f of sources) {
+    if (f.kind === 'lang') {
+      const slot = lang.get(f.targetPath) ?? { ns: f.namespace, map: new Map<string, string>() };
+      for (const [k, v] of f.existing) if (!slot.map.has(k)) slot.map.set(k, v);
+      lang.set(f.targetPath, slot);
+    } else if (!patch.has(f.targetPath)) patch.set(f.targetPath, bookSlot(f));
+  }
   for (const e of job.entries) {
     const f = e.fileData;
-    let value: string | undefined;
-    if (GOOD.has(e.status) && e.target) value = e.target;
-    else if (e.status === 'skipped') value = e.source;
-    else if (e.status === 'failed' && req.includeFailed) value = e.source;
-    if (f.kind === 'lang') {
-      let slot = lang.get(f.targetPath);
-      if (!slot) {
-        slot = { ns: f.namespace, map: new Map(f.existing) };
-        lang.set(f.targetPath, slot);
-      }
-      if (value !== undefined) slot.map.set(e.key, value);
-    } else {
-      let slot = patch.get(f.targetPath);
-      if (!slot) {
-        slot = { data: f, doc: structuredClone(f.raw) };
-        for (const [k, v] of f.existing) setByPath(slot.doc, k, v);
-        patch.set(f.targetPath, slot);
-      }
-      if (value !== undefined) setByPath(slot.doc, e.key, value);
+    if (f.overlay) continue;
+    const value = exportValue(e, req.includeFailed);
+    if (value === undefined) continue;
+    if (f.kind === 'lang') lang.get(f.targetPath)!.map.set(e.key, value);
+    else {
+      const slot = patch.get(f.targetPath)!;
+      if (slot.data === f) setByPath(slot.doc, e.key, value);
     }
   }
 

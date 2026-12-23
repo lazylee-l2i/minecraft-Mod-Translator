@@ -32,9 +32,18 @@ function openExternal(url: string): void {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
 }
 
+type SaveKind = 'resourcepack' | 'modpack' | 'other';
+const saveKind = (fileName: string): SaveKind =>
+  !/\.zip$/i.test(fileName) ? 'other' : /_modpack_files\.zip$/i.test(fileName) ? 'modpack' : 'resourcepack';
+const SAVE_TEXT: Record<SaveKind, { title: string; filter?: string }> = {
+  resourcepack: { title: '리소스팩을 저장할 폴더를 고르세요', filter: '리소스팩' },
+  modpack: { title: '모드팩 파일을 저장할 폴더를 고르세요', filter: '모드팩 파일' },
+  other: { title: '저장할 폴더를 고르세요' },
+};
+
 /** Resource packs go straight to the game folder when it exists; everything else to Downloads. */
-function defaultSaveDir(fileName: string): string {
-  if (fileName.toLowerCase().endsWith('.zip')) {
+function defaultSaveDir(kind: SaveKind): string {
+  if (kind === 'resourcepack') {
     const packs = path.join(app.getPath('appData'), '.minecraft', 'resourcepacks');
     if (fs.existsSync(packs)) return packs;
   }
@@ -45,10 +54,11 @@ function handleDownloads(): void {
   session.defaultSession.on('will-download', (_e, item) => {
     const name = item.getFilename();
     const ext = path.extname(name).slice(1);
+    const kind = saveKind(name);
     item.setSaveDialogOptions({
-      title: ext === 'zip' ? '리소스팩을 저장할 폴더를 고르세요' : '저장할 폴더를 고르세요',
-      defaultPath: path.join(defaultSaveDir(name), name),
-      filters: ext ? [{ name: ext === 'zip' ? '리소스팩' : ext.toUpperCase(), extensions: [ext] }] : [],
+      title: SAVE_TEXT[kind].title,
+      defaultPath: path.join(defaultSaveDir(kind), name),
+      filters: ext ? [{ name: SAVE_TEXT[kind].filter ?? ext.toUpperCase(), extensions: [ext] }] : [],
     });
     item.once('done', (_ev, state) => {
       if (state === 'cancelled' || !win) return;
@@ -63,7 +73,12 @@ function handleDownloads(): void {
           type: 'info',
           title: TITLE,
           message: '저장했어요.',
-          detail: inGame ? `${saved}\n\n게임의 설정 → 리소스 팩에서 켜 주세요.` : saved,
+          detail:
+            kind === 'modpack'
+              ? `${saved}\n\n모드팩 폴더(mods 폴더가 있는 곳)에 압축을 풀고 덮어써 주세요.`
+              : inGame
+                ? `${saved}\n\n게임의 설정 → 리소스 팩에서 켜 주세요.`
+                : saved,
           buttons: ['확인', '폴더 열기'],
           defaultId: 0,
           cancelId: 0,

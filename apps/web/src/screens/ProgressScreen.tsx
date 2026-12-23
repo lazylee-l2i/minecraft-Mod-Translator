@@ -107,7 +107,7 @@ function ProgressView({ jobId, onReview, onRestart }: { jobId: string; onReview:
 
       <h3 className="section-title">모드별 진행</h3>
       <ul className="job-mods">
-        {state.mods.map((m) => (
+        {state.mods.filter((m) => m.total > 0).map((m) => (
           <li key={m.uploadId}>
             <div className="job-mod-head">
               <strong>{m.name}</strong>
